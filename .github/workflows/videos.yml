@@ -1,0 +1,41 @@
+name: NewsBot videos
+
+on:
+  schedule:
+    - cron: "15 1-17 * * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: newsbot-videos
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ffmpeg and Hindi text shaping
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg libraqm0
+
+      - name: Install Python packages
+        run: pip install -q -r requirements.txt
+
+      - uses: actions/cache@v4
+        with:
+          path: fonts
+          key: mukta-fonts-v1
+
+      - name: Make videos
+        env:
+          PANEL_URL: ${{ secrets.PANEL_URL }}
+          PANEL_WORKER_KEY: ${{ secrets.PANEL_WORKER_KEY }}
+          EXTRA_INSTANCES: ${{ secrets.EXTRA_INSTANCES }}
+        run: python worker.py
