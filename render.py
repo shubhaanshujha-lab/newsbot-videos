@@ -117,7 +117,7 @@ class Slides:
         self.logo = None
         if brand.get("logo_img") is not None:
             lg = brand["logo_img"].convert("RGBA")
-            lg.thumbnail((120, 120))
+            lg.thumbnail((220, 88))
             self.logo = lg
 
     def base(self, idx: int, total: int) -> tuple[Image.Image, ImageDraw.ImageDraw]:
@@ -126,7 +126,7 @@ class Slides:
         # ऊपर ब्रांड पट्टी
         x = 48
         if self.logo:
-            im.alpha_composite(self.logo, (48, 84 - self.logo.height // 2 + 20))
+            im.alpha_composite(self.logo, (48, 102 - self.logo.height // 2))
             x = 48 + self.logo.width + 18
         d.text((x, 104), self.brand.get("name", ""), font=font("bold", 50), fill="white", anchor="lm")
         d.text((W - 48, 104), self.date, font=font("reg", 34), fill=(225, 228, 235), anchor="rm")
@@ -262,7 +262,7 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
                     fc.append(f"[{idx}:a]adelay=500|500,volume=1.0,aresample=44100[av]")
                     parts.append("[av]")
                 else:
-                    vol = 0.10 if audio_path else 0.35
+                    vol = 0.10 if audio_path else 0.5
                     fc.append(f"[{idx}:a]volume={vol},atrim=0:{video_len:.3f},afade=t=out:st={max(0, video_len - 1.5):.3f}:d=1.5,aresample=44100[am]")
                     parts.append("[am]")
             if len(parts) == 2:
