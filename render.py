@@ -262,7 +262,8 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
                     fc.append(f"[{idx}:a]adelay=500|500,volume=1.0,aresample=44100[av]")
                     parts.append("[av]")
                 else:
-                    vol = 0.10 if audio_path else 0.5
+                    level = {"low": 0.6, "medium": 1.0, "high": 1.5}.get(str(brand.get("music_level", "medium")), 1.0)
+                    vol = (0.10 if audio_path else 0.5) * level
                     fc.append(f"[{idx}:a]volume={vol},atrim=0:{video_len:.3f},afade=t=out:st={max(0, video_len - 1.5):.3f}:d=1.5,aresample=44100[am]")
                     parts.append("[am]")
             if len(parts) == 2:

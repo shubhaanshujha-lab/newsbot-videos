@@ -111,6 +111,13 @@ def main() -> int:
             logo = os.path.join(tmp, "logo.png")
             if brand.get("logo") and download(brand["logo"], logo, 5):
                 brand["logo_path"] = logo
+            # संगीत: डैशबोर्ड से चुना (URL), 'none' = बिना संगीत, नहीं तो वर्कर का assets/music.mp3
+            music = MUSIC
+            if brand.get("music") == "none":
+                music = None
+            elif brand.get("music"):
+                mpath = os.path.join(tmp, "music.mp3")
+                music = mpath if download(brand["music"], mpath, 15) else MUSIC
             for it in items:
                 if made >= MAX_TOTAL:
                     break
@@ -121,7 +128,7 @@ def main() -> int:
                     out = os.path.join(tmp, f"v{vid}.mp4")
                     has_photo = download(it.get("image", ""), photo)
                     has_audio = download(it.get("audio", ""), audio)
-                    secs = render(it, brand, out, photo if has_photo else None, audio if has_audio else None, MUSIC)
+                    secs = render(it, brand, out, photo if has_photo else None, audio if has_audio else None, music)
                     with open(out, "rb") as f:
                         call(inst, "upload", {"id": str(vid)}, files={"video": (f"news-{vid}.mp4", f, "video/mp4")}, timeout=600)
                     made += 1
