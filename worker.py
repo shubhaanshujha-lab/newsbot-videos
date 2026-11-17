@@ -128,7 +128,15 @@ def main() -> int:
                     out = os.path.join(tmp, f"v{vid}.mp4")
                     has_photo = download(it.get("image", ""), photo)
                     has_audio = download(it.get("audio", ""), audio)
-                    secs = render(it, brand, out, photo if has_photo else None, audio if has_audio else None, music)
+                    # कई फ़ोटो/क्लिप (नए इंस्टॉल भेजते हैं); पुराने इंस्टॉल में सिर्फ़ 'image'
+                    media = []
+                    for k, m in enumerate((it.get("media") or [])[:8]):
+                        kind = "video" if m.get("type") == "video" else "image"
+                        mp = os.path.join(tmp, f"m{vid}_{k}" + (".mp4" if kind == "video" else ""))
+                        if download(m.get("url", ""), mp, 50 if kind == "video" else 15):
+                            media.append({"type": kind, "path": mp})
+                    secs = render(it, brand, out, photo if has_photo else None, audio if has_audio else None, music,
+                                  media=media or None)
                     with open(out, "rb") as f:
                         call(inst, "upload", {"id": str(vid)}, files={"video": (f"news-{vid}.mp4", f, "video/mp4")}, timeout=600)
                     made += 1
