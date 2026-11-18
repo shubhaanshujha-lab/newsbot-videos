@@ -2,6 +2,7 @@ name: NewsBot videos
 
 on:
   schedule:
+    # हर घंटे, सुबह 6:45 से रात 10:45 IST तक (GitHub का समय UTC है)
     - cron: "15 1-17 * * *"
   workflow_dispatch: {}
 
@@ -12,7 +13,7 @@ concurrency:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
 
