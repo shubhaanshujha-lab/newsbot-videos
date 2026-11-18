@@ -21,12 +21,14 @@ from pathlib import Path
 import requests
 
 from render import ensure_fonts, render
+from render_long import render_bulletin, render_join
 
 ROOT = Path(__file__).resolve().parent
 UA = {"User-Agent": "NewsBot-VideoWorker/1.0"}
 MAX_PER_INSTANCE = int(os.environ.get("MAX_PER_INSTANCE", "3"))
 MAX_TOTAL = int(os.environ.get("MAX_TOTAL", "12"))
 MUSIC = str(ROOT / "assets" / "music.mp3")
+CHUNK = 8 * 1024 * 1024  # लॉन्ग वीडियो 8 MB के टुकड़ों में (होस्टिंग की अपलोड-सीमा से बचने के लिए)
 
 
 def log(msg: str) -> None:
@@ -88,6 +90,66 @@ def call(inst: dict, action: str, data: dict | None = None, files=None, timeout:
     return j
 
 
+def make_long(inst: dict, job: dict, brand: dict, music: str | None, tmp: str) -> float:
+    lid = job["id"]
+    out = os.path.join(tmp, f"long{lid}.mp4")
+    if job.get("mode") == "join":
+        clips = []
+        for k, c in enumerate(job.get("clips") or []):
+            p = os.path.join(tmp, f"L{lid}_c{k}.mp4")
+            if download(c.get("url", ""), p, 80):
+                clips.append((p, c.get("headline", "")))
+        secs, chapters = render_join(job, brand, out, clips)
+    else:
+        def fetch_audio(part: dict | None, key: str) -> None:
+            if part and part.get("audio"):
+                p = os.path.join(tmp, f"L{lid}_{key}.mp3")
+                if download(part["audio"], p, 20):
+                    part["audio_path"] = p
+        fetch_audio(job.get("intro"), "intro")
+        fetch_audio(job.get("outro"), "outro")
+        for n, st in enumerate(job.get("stories") or []):
+            fetch_audio(st, f"s{n}")
+            media = []
+            for k, m in enumerate((st.get("media") or [])[:6]):
+                kind = "video" if m.get("type") == "video" else "image"
+                mp = os.path.join(tmp, f"L{lid}_{n}_{k}" + (".mp4" if kind == "video" else ""))
+                if download(m.get("url", ""), mp, 50 if kind == "video" else 15):
+                    media.append({"type": kind, "path": mp})
+            st["media"] = media
+        secs, chapters = render_bulletin(job, brand, out, music)
+    upload_chunks(inst, lid, out, chapters)
+    return secs
+
+
+def upload_chunks(inst: dict, lid: int, path: str, chapters: str) -> None:
+    """टुकड़ों में भेजें; सर्वर बड़ा टुकड़ा न ले (अपलोड-सीमा) तो टुकड़ा छोटा करते जाएँ"""
+    size = os.path.getsize(path)
+    chunk, offset, part, tries = CHUNK, 0, 0, 0
+    with open(path, "rb") as f:
+        while offset < size:
+            f.seek(offset)
+            data = f.read(chunk)
+            last = offset + len(data) >= size
+            try:
+                call(inst, "long_chunk", {"id": str(lid), "part": str(part), "offset": str(offset), "last": "1" if last else "",
+                                          "chapters": chapters if last else ""},
+                     files={"video": (f"long-{lid}-{part}.bin", data, "application/octet-stream")}, timeout=600)
+            except Exception as e:  # noqa: BLE001
+                msg = str(e)
+                if chunk > 512 * 1024 and ("upload failed (1)" in msg or "upload failed (2)" in msg or "HTTP 413" in msg or "forbidden" in msg):
+                    chunk //= 2
+                    continue
+                tries += 1
+                if tries >= 3:
+                    raise
+                time.sleep(5)
+                continue
+            offset += len(data)
+            part += 1
+            tries = 0
+
+
 def main() -> int:
     ensure_fonts()
     insts = instances()
@@ -104,9 +166,13 @@ def main() -> int:
             log(f"[{name}] सूची नहीं मिली: {e}")
             continue
         items, brand = j.get("items", []), j.get("brand", {})
-        if not items:
+        try:
+            longs = call(inst, "long_list", timeout=280).get("items", [])
+        except Exception:  # noqa: BLE001  (पुराने इंस्टॉल में लॉन्ग वीडियो नहीं)
+            longs = []
+        if not items and not longs:
             continue
-        log(f"[{name}] {len(items)} वीडियो बनाने हैं")
+        log(f"[{name}] {len(items)} शॉर्ट, {len(longs)} लॉन्ग वीडियो बनाने हैं")
         with tempfile.TemporaryDirectory() as tmp:
             logo = os.path.join(tmp, "logo.png")
             if brand.get("logo") and download(brand["logo"], logo, 5):
@@ -147,6 +213,19 @@ def main() -> int:
                     traceback.print_exc(limit=1)
                     try:
                         call(inst, "fail", {"id": str(vid), "msg": str(e)[:250]}, timeout=30)
+                    except Exception:  # noqa: BLE001
+                        pass
+            for lj in longs:
+                try:
+                    secs = make_long(inst, lj, brand, music, tmp)
+                    made += 1
+                    log(f"[{name}] ✔ लॉन्ग #{lj['id']} ({secs / 60:.1f} मिनट)")
+                except Exception as e:  # noqa: BLE001
+                    failed += 1
+                    log(f"[{name}] ✘ लॉन्ग #{lj['id']}: {e}")
+                    traceback.print_exc(limit=1)
+                    try:
+                        call(inst, "long_fail", {"id": str(lj["id"]), "msg": str(e)[:250]}, timeout=30)
                     except Exception:  # noqa: BLE001
                         pass
     log(f"पूरा: {made} बने, {failed} नहीं बने")
