@@ -132,6 +132,10 @@ def make_epaper(inst: dict, ej: dict) -> int:
                 p = os.path.join(tmp, f"e{st['id']}")
                 if download(st["image"], p, 15):
                     imgs[str(st["id"])] = p
+        for k, ad in enumerate(job.get("ads") or []):
+            p = os.path.join(tmp, f"ad{k}")
+            if ad.get("image") and download(ad["image"], p, 10):
+                ad["path"] = p
         logo = None
         lu = (job.get("brand") or {}).get("logo")
         if lu and download(lu, os.path.join(tmp, "logo"), 5):

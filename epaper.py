@@ -27,20 +27,31 @@ ROOT = Path(__file__).resolve().parent
 FONT_DIR = ROOT / "fonts"
 EP_FONTS = {
     "masthead.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/rozhaone/RozhaOne-Regular.ttf",
-    "serif.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/notoserifdevanagari/NotoSerifDevanagari%5Bwdth,wght%5D.ttf",
+    # सामान्य (static) फ़ॉन्ट — variable फ़ॉन्ट कुछ Chrome में नहीं चलते और हिंदी की जगह बॉक्स आते हैं
+    "body-400.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/martel/Martel-Regular.ttf",
+    "body-700.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/martel/Martel-Bold.ttf",
+    "body-800.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/martel/Martel-ExtraBold.ttf",
 }
 SECTION_NAMES = {"b": "बस्तर संभाग", "s": "प्रदेश", "n": "देश"}
 H = html.escape
 
 
 def ensure_ep_fonts() -> None:
+    """फ़ॉन्ट रिपॉज़िटरी के assets/fonts में साथ आते हैं (डाउनलोड पर निर्भर नहीं); न हों तो डाउनलोड"""
     FONT_DIR.mkdir(exist_ok=True)
     for name, url in EP_FONTS.items():
         p = FONT_DIR / name
+        bundled = ROOT / "assets" / "fonts" / name
+        if bundled.exists() and bundled.stat().st_size > 50000:
+            p.write_bytes(bundled.read_bytes())
+            continue
         if not p.exists() or p.stat().st_size < 50000:
             req = urllib.request.Request(url, headers={"User-Agent": "NewsBot-EPaper"})
             with urllib.request.urlopen(req, timeout=60) as r:
-                p.write_bytes(r.read())
+                data = r.read()
+            if data[:4] not in (b"\x00\x01\x00\x00", b"OTTO", b"true"):
+                raise RuntimeError(f"फ़ॉन्ट सही नहीं मिला: {name}")
+            p.write_bytes(data)
 
 
 def prep_image(path: str, out: Path, max_w: int = 1400) -> str | None:
@@ -48,6 +59,11 @@ def prep_image(path: str, out: Path, max_w: int = 1400) -> str | None:
     try:
         im = Image.open(path)
         im.load()
+        if im.mode in ("RGBA", "LA", "P"):
+            im = im.convert("RGBA")
+            bg = Image.new("RGB", im.size, "white")
+            bg.paste(im, mask=im.getchannel("A"))
+            im = bg
         im = im.convert("RGB")
         if im.width < 300:
             return None
@@ -99,9 +115,9 @@ def story_html(st: dict, cls: str = "", lead_limit: int = 0) -> str:
         return (f"<div class='span'>{mk}{kicker}<h2 class='h-top'>{H(st['headline'])}</h2>"
                 f"<p class='deck'>{H(st.get('summary') or '')}</p>{fig}</div>"
                 f"<article class='story'>{hl}{''.join(paras)}{tail}</article>")
-    first, rest = (paras[0], paras[1:]) if paras else ("", [])
-    return (f"<article class='story {cls}'><div class='head'>{mk}{kicker}<h2>{H(st['headline'])}</h2>{fig}{first}</div>"
-            f"{''.join(rest)}{tail}</article>")
+    # शीर्षक अकेला न छूटे (break-after: avoid); फ़ोटो अलग ब्लॉक, ताकि कॉलम में कम जगह छूटे
+    return (f"<article class='story {cls}'><div class='head'>{mk}{kicker}<h2>{H(st['headline'])}</h2></div>{fig}"
+            f"{''.join(paras)}{tail}</article>")
 
 
 def page_size(name: str) -> tuple[str, str]:
@@ -114,21 +130,23 @@ def css(job: dict, fonts_inline: bool = False) -> str:
     a3 = w == "297mm"
     base = 10.6 if not a3 else 11.5
     return f"""
-@font-face {{ font-family: Mast; src: url('fonts/masthead.ttf'); }}
-@font-face {{ font-family: Serif; src: url('fonts/serif.ttf'); font-weight: 100 900; font-stretch: 62.5% 100%; }}
+@font-face {{ font-family: 'NBMast'; src: url('fonts/masthead.ttf'); }}
+@font-face {{ font-family: 'NBBody'; src: url('fonts/body-400.ttf'); font-weight: 400; }}
+@font-face {{ font-family: 'NBBody'; src: url('fonts/body-700.ttf'); font-weight: 600 700; }}
+@font-face {{ font-family: 'NBBody'; src: url('fonts/body-800.ttf'); font-weight: 800 900; }}
 @page {{ size: {w} {h}; margin: 11mm 10mm 14mm 10mm; }}
 * {{ box-sizing: border-box; }}
 html {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
-body {{ margin: 0; font-family: Serif, serif; font-size: {base}pt; line-height: 1.42; color: #161616; font-stretch: 92%; }}
+body {{ margin: 0; font-family: 'NBBody'; font-size: {base - .6}pt; line-height: 1.62; color: #161616; }}
 :root {{ --brand: {c}; --rule: #1d1d1d; --soft: #f4efe9; }}
 .mk {{ font-size: 1px; color: #fff; position: absolute; }}
-p {{ margin: 0 0 .45em; text-align: justify; }}
+p {{ margin: 0 0 .45em; padding-top: .06em; text-align: justify; }}
 .dl {{ font-weight: 700; }}
 
 /* ── मास्टहेड ── */
 .mast {{ text-align: center; border-bottom: 3px double var(--rule); padding-bottom: 2mm; position: relative; }}
 .mast .topline {{ display: flex; justify-content: space-between; font-size: 8.4pt; color: #333; border-bottom: 1px solid var(--rule); padding-bottom: 1mm; margin-bottom: 1mm; }}
-.mast .name {{ padding: 0 38mm; font-family: Mast, Serif; font-size: {60 if not a3 else 92}pt; line-height: 1.02; color: var(--brand); letter-spacing: .5pt; margin: 1mm 0 0; }}
+.mast .name {{ padding: 0 38mm; font-family: 'NBMast', 'NBBody'; font-size: {60 if not a3 else 92}pt; line-height: 1.02; color: var(--brand); letter-spacing: .5pt; margin: 1mm 0 0; }}
 .mast .logo {{ position: absolute; left: 0; top: 9mm; max-height: 20mm; max-width: 34mm; }}
 .mast .ear {{ position: absolute; right: 0; top: 9mm; width: 36mm; border: 1px solid var(--rule); padding: 1.5mm; font-size: 7.6pt; line-height: 1.3; text-align: left; }}
 .mast .ear b {{ color: var(--brand); }}
@@ -139,7 +157,7 @@ p {{ margin: 0 0 .45em; text-align: justify; }}
 /* ── मुखपृष्ठ ── */
 .front {{ break-after: page; height: calc({h} - 25mm); overflow: hidden; display: flex; flex-direction: column; }}
 .front .grid {{ display: grid; grid-template-columns: 1fr 52mm; gap: 4mm; flex: 1; min-height: 0; }}
-.front .lead h1 {{ font-size: {30 if not a3 else 40}pt; line-height: 1.12; font-weight: 800; margin: 0 0 2mm; font-stretch: 85%; }}
+.front .lead h1 {{ font-size: {30 if not a3 else 40}pt; line-height: 1.26; padding-top: .2em; font-weight: 800; margin: 0 0 2mm; font-stretch: 85%; }}
 .front .lead .deck {{ font-size: 12pt; font-weight: 600; color: #333; margin-bottom: 2mm; }}
 .front .lead {{ overflow: hidden; min-height: 0; display: flex; flex-direction: column; }}
 .front .lead figure img {{ width: 100%; height: {66 if not a3 else 120}mm; aspect-ratio: auto; object-fit: cover; }}
@@ -149,38 +167,59 @@ p {{ margin: 0 0 .45em; text-align: justify; }}
 .side h3, .briefs h3 {{ font-size: 10.5pt; background: var(--rule); color: #fff; padding: .8mm 2mm; margin: 0 0 2mm; font-weight: 700; }}
 .side .ix-sec {{ font-weight: 800; color: var(--brand); margin: 2mm 0 .5mm; font-size: 9.5pt; }}
 .side {{ overflow: hidden; min-height: 0; }}
-.side .ix {{ display: flex; gap: 2mm; line-height: 1.3; margin-bottom: 1mm; }}
-.side .ix span:first-child {{ flex: 1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }}
+.side .ix {{ display: flex; gap: 2mm; line-height: 1.5; margin-bottom: 1.2mm; font-size: 8.6pt; }}
+.side .ix span:first-child {{ flex: 1; }}
 .side .ix .pg {{ font-weight: 700; white-space: nowrap; }}
 .briefs {{ margin-top: 3mm; border-top: 2px solid var(--rule); padding-top: 2mm; }}
 .briefs .row {{ columns: 3; column-gap: 5mm; column-rule: 1px solid #bbb; }}
 .briefs .story h2 {{ font-size: 11.5pt; }}
 
 /* ── खंड ── */
+.sec.cont {{ break-before: auto !important; margin-top: 6mm; }}
 .sec {{ break-before: page; columns: {3 if not a3 else 4}; column-gap: 5mm; column-rule: 1px solid #bbb; column-fill: balance; }}
 .sechead {{ column-span: all; display: flex; align-items: flex-end; justify-content: space-between; border-bottom: 3px solid var(--brand); margin-bottom: 3mm; padding-bottom: 1mm; }}
-.sechead .t {{ font-family: Mast, Serif; font-size: 26pt; color: var(--brand); line-height: 1; }}
+.sechead .t {{ font-family: 'NBMast', 'NBBody'; font-size: 26pt; color: var(--brand); line-height: 1; }}
 .sechead .d {{ font-size: 8.6pt; font-weight: 600; color: #333; }}
 .span {{ column-span: all; margin-bottom: 2mm; }}
 .kicker {{ font-size: 8.4pt; font-weight: 700; color: var(--brand); text-transform: none; margin-bottom: .5mm; }}
-h2 {{ font-size: 13.5pt; line-height: 1.18; font-weight: 800; margin: 0 0 1.5mm; font-stretch: 88%; break-after: avoid; break-inside: avoid; }}
-.head {{ break-inside: avoid; }}
-h2.h-top {{ font-size: {24 if not a3 else 32}pt; line-height: 1.12; }}
+h2 {{ font-size: 13.5pt; line-height: 1.32; padding-top: .28em; font-weight: 800; margin: 0 0 1mm; font-stretch: 88%; break-after: avoid; break-inside: avoid; }}
+.head {{ break-inside: avoid; break-after: avoid; }}
+p {{ orphans: 2; widows: 2; }}
+h2.h-top {{ font-size: {24 if not a3 else 32}pt; line-height: 1.28; }}
 .deck {{ font-size: 11pt; font-weight: 600; color: #333; text-align: left; }}
 .story {{ margin-bottom: 3mm; padding-bottom: 2.5mm; border-bottom: 1px solid #999; }}
 .story.big h2 {{ font-size: 16pt; }}
 figure {{ margin: 0 0 2mm; break-inside: avoid; }}
-figure img {{ width: 100%; display: block; aspect-ratio: 4/3; object-fit: cover; }}
+figure img {{ width: 100%; display: block; aspect-ratio: 3/2; object-fit: cover; }}
 figure.wide img {{ aspect-ratio: 21/9; }}
 figcaption {{ font-size: 7.6pt; color: #444; margin-top: .6mm; font-style: italic; }}
 .hl {{ background: var(--soft); border-left: 3px solid var(--brand); margin: 0 0 2mm; padding: 1.5mm 2mm 1.5mm 5mm; font-size: 9.6pt; font-weight: 600; }}
 .hl li {{ margin-bottom: .6mm; }}
 .more {{ font-size: 8pt; color: #444; text-align: left; word-break: break-all; }}
 
+/* ── विज्ञापन ── */
+.ad {{ position: relative; break-inside: avoid; border: 1px solid #888; padding: 1.2mm; margin: 0 0 3mm; background: #fff; }}
+.ad img {{ width: 100%; display: block; }}
+.ad.banner {{ column-span: all; margin-top: 2mm; }}
+.ad.banner img {{ max-height: 70mm; object-fit: contain; }}
+.adl {{ position: absolute; top: -2.2mm; left: 2mm; background: #fff; padding: 0 1mm; font-size: 6.5pt; color: #555; letter-spacing: .3pt; }}
+.ad.house {{ border: 1.5px dashed var(--brand); background: var(--soft); text-align: center; }}
+.ad.house .hb {{ padding: 4mm 2mm; }}
+.ad.house .h1 {{ font-size: 8.5pt; font-weight: 700; letter-spacing: .4pt; color: #555; }}
+.ad.house .h2 {{ font-family: 'NBMast', 'NBBody'; font-size: 15pt; color: var(--brand); line-height: 1.25; margin: 1mm 0; }}
+.ad.house .h3 {{ font-weight: 700; font-size: 10pt; }}
+.ad.house.banner .hb {{ padding: 3mm; }}
+.tailrow {{ column-span: all; display: grid; gap: 4mm; margin-top: 3mm; break-inside: avoid; }}
+.tailrow .ad {{ margin: 0; }}
+.tailrow .ad img {{ width: 100%; }}
+.sidead {{ margin-top: 3mm; }}
+.frontad {{ margin-top: 2mm; }}
+.frontad .ad.banner img {{ max-height: 38mm; }}
+
 /* ── इम्प्रिंट ── */
 .imprint {{ column-span: all; break-inside: avoid; margin-top: 4mm; border-top: 3px double var(--rule); padding-top: 2mm; font-size: 8.2pt; line-height: 1.45; color: #222; }}
 .imprint b {{ color: #000; }}
-.imprint .name {{ font-family: Mast, Serif; font-size: 15pt; color: var(--brand); }}
+.imprint .name {{ font-family: 'NBMast', 'NBBody'; font-size: 15pt; color: var(--brand); }}
 """
 
 
@@ -188,7 +227,74 @@ def section_of(st: dict) -> str:
     return st.get("section") if st.get("section") in ("b", "s", "n") else "s"
 
 
-def build_html(job: dict, imgs: dict, pages: dict, total: int | None) -> str:
+def drop_shared_images(image_paths: dict) -> dict:
+    """एक ही फ़ोटो कई ख़बरों में हो (जैसे विभाग का लोगो), तो वह असली फ़ोटो नहीं — हटा दें"""
+    import hashlib
+    seen: dict[str, list] = {}
+    for sid, p in image_paths.items():
+        try:
+            h = hashlib.md5(Path(p).read_bytes()).hexdigest()
+        except OSError:
+            continue
+        seen.setdefault(h, []).append(sid)
+    keep = {}
+    for ids in seen.values():
+        if len(ids) == 1:
+            keep[ids[0]] = image_paths[ids[0]]
+    return keep
+
+
+def ad_html(ad: dict, kind: str) -> str:
+    img = f"<img src='{H(ad['file'])}' alt='{H(ad.get('title') or 'विज्ञापन')}'>"
+    if ad.get("link"):
+        img = f"<a href='{H(ad['link'])}'>{img}</a>"
+    return f"<div class='ad {kind}'><span class='adl'>विज्ञापन</span>{img}</div>"
+
+
+def house_html(house: dict, kind: str = "box") -> str:
+    contact = " • ".join(x for x in [house.get("phone", ""), house.get("email", "")] if x)
+    return (f"<div class='ad house {kind}'><span class='adl'>विज्ञापन</span><div class='hb'><div class='h1'>विज्ञापन हेतु संपर्क करें</div>"
+            f"<div class='h2'>{H(house.get('text') or 'अपने व्यवसाय का विज्ञापन यहाँ दें')}</div>"
+            f"<div class='h3'>{H(contact)}</div></div></div>")
+
+
+def pick_ads(job: dict) -> dict:
+    ads = [a for a in (job.get("ads") or []) if a.get("file")]
+    f = lambda kind, place: [a for a in ads if a.get("kind") == kind and a.get("place") in (place, "both")]  # noqa: E731
+    return {"front_box": f("box", "front"), "front_banner": f("banner", "front"),
+            "boxes": f("box", "inside"), "banners": f("banner", "inside")}
+
+
+def fill_html(ad: dict | None, house: dict | None, max_mm: float) -> str:
+    """ख़ाली जगह भरने वाला विज्ञापन — ठीक उतनी ऊँचाई तक"""
+    h = max(25.0, max_mm - 6)
+    if ad:
+        return (f"<div class='ad box fill' style='max-height:{h:.1f}mm'><span class='adl'>विज्ञापन</span>"
+                + (f"<a href='{H(ad['link'])}'>" if ad.get("link") else "")
+                + f"<img src='{H(ad['file'])}' style='max-height:{h - 4:.1f}mm;object-fit:contain'>"
+                + ("</a>" if ad.get("link") else "") + "</div>")
+    return house_html(house or {}).replace("class='ad house box'", f"class='ad house box fill' style='height:{min(h, 70):.1f}mm'")
+
+
+def tail_row(boxes: list, house: dict | None, mm: float, ncol: int) -> str:
+    """खंड के आख़िरी पृष्ठ की बची जगह: बॉक्स विज्ञापनों की पंक्ति, या 'यहाँ विज्ञापन दें'"""
+    h = min(mm - 8, 85)
+    if boxes:
+        cells = "".join(f"<div class='ad box' style='height:{h:.1f}mm'><span class='adl'>विज्ञापन</span>"
+                        + (f"<a href='{H(a['link'])}'>" if a.get("link") else "")
+                        + f"<img src='{H(a['file'])}' style='height:{h - 4:.1f}mm;object-fit:contain'>"
+                        + ("</a>" if a.get("link") else "") + "</div>" for a in boxes[:ncol])
+        return f"<div class='tailrow' style='grid-template-columns:repeat({min(ncol, len(boxes))},1fr)'>{cells}</div>"
+    return house_html(house or {}, "banner").replace("class='ad house banner'", f"class='ad house banner' style='height:{min(h, 60):.1f}mm'")
+
+
+def banner_mm(ad: dict, job: dict) -> float:
+    w = 277 if str(job.get("page_size", "A4")).upper() == "A3" else 190
+    return min(70.0, w * float(ad.get("ratio") or 0.25)) + 9
+
+
+def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dict | None = None,
+               tails: dict | None = None, conts: set | None = None) -> str:
     stories = job["stories"]
     ip = job.get("imprint") or {}
     brand = job.get("brand") or {}
@@ -232,11 +338,12 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None) -> str:
         for s in lst[:max(1, min(6, budget))]:
             budget -= 1
             p = pages.get(str(s["id"]))
-            idx += f"<div class='ix'><span>{H(s['headline'])}</span><span class='pg'>{'पृ. ' + str(p) if p else ''}</span></div>"
+            hl = s['headline'] if len(s['headline']) <= 58 else s['headline'][:56].rsplit(' ', 1)[0] + '…'
+            idx += f"<div class='ix'><span>{H(hl)}</span><span class='pg'>{'पृ. ' + str(p) if p else ''}</span></div>"
     lead_fig = f"<figure><img src='{H(lead['img'])}'><figcaption>{H(lead['caption'])}</figcaption></figure>" if lead.get("img") else ""
     body, n = [], 0
     for i, b in enumerate(lead.get("body") or []):
-        if n > (1300 if lead.get("img") else 2600) and body:
+        if n > 4000 and body:
             break
         t = H(str(b).strip())
         if i == 0 and lead.get("dateline"):
@@ -245,6 +352,10 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None) -> str:
         n += len(b)
     lp = pages.get(str(lead["id"]))
     lead_more = f"<p class='more'>पूरी ख़बर: {H(lead.get('short_url') or lead.get('url') or '')}{f' • पृष्ठ {lp} भी देखें' if lp and lp > 1 else ''}</p>"
+    ads = pick_ads(job)
+    house = job.get("house_ad")
+    front_box = ("<div class='sidead'>" + ad_html(ads["front_box"][0], "box") + "</div>") if ads["front_box"] else ""
+    front_banner = ("<div class='frontad'>" + ad_html(ads["front_banner"][0], "banner") + "</div>") if ads["front_banner"] else ""
     front = f"""
 <section class='front'>{mast}
  <div class='grid'>
@@ -252,26 +363,64 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None) -> str:
     <h1>{H(lead['headline'])}</h1><p class='deck'>{H(lead.get('summary') or '')}</p>{lead_fig}
     <div class='txt'>{''.join(body)}{lead_more}</div>
   </div>
-  <div class='side'><h3>इस अंक में</h3>{idx}</div>
+  <div class='side'><h3>इस अंक में</h3>{idx}{front_box}</div>
  </div>
- {brief_block(briefs, pages)}
+ {brief_block(briefs, pages)}{front_banner}
 </section>"""
 
     # खंड
     secs = ""
     last_key = None
+    box_i = ban_i = 0
+    used_ads = {f["ad"].get("id") for f in (fills or {}).values() if f.get("ad")}
+    prev_key = None
+    prev_tail = ""
     for key in ("b", "s", "n"):
         lst = [s for s in stories if section_of(s) == key]
         if not lst:
             continue
         last_key = key
+        sec_mark = f"<span class='mk'>QQS{key}QQ</span>"
         lst.sort(key=lambda s: (-(s.get("priority") or 0), 0 if s.get("img") else 1))
         top, rest = lst[0], lst[1:]
         inner = story_html(top, "top")
-        for i, s in enumerate(rest):
+        for s in rest:
+            sid = str(s["id"])
+            if fills and sid in fills:  # पिछली बार यहाँ कॉलम के नीचे जगह छूटी थी — वहीं विज्ञापन
+                inner += fill_html(fills[sid].get("ad"), house, fills[sid]["mm"])
             inner += story_html(s, "big" if (s.get("priority") or 0) >= 10 else "")
-        secs += (f"<section class='sec' data-k='{key}'><div class='sechead'><span class='t'>{H(sec_names[key])}</span>"
+        # पिछले खंड के आख़िरी पृष्ठ पर आधे से ज़्यादा जगह बची थी → यह खंड वहीं से शुरू (नया पृष्ठ नहीं)
+        cont = prev_key is not None and (conts or set()) and prev_key in (conts or set())
+        if cont:
+            secs = secs.replace("<!--TAIL-->", "")
+        else:
+            secs = secs.replace("<!--TAIL-->", prev_tail)
+        prev_tail = ""
+        if tails is not None:  # दूसरा दौर: खंड के अंत की जगह के हिसाब से बैनर और बाकी विज्ञापन
+            left = float(tails.get(key, 0))
+            unused = [a for a in ads["boxes"] if a.get("id") not in used_ads]
+            if ads["banners"]:
+                ban = ads["banners"][ban_i % len(ads["banners"])]
+                ban_i += 1
+                if left >= banner_mm(ban, job):
+                    inner += ad_html(ban, "banner")
+                    left -= banner_mm(ban, job)
+                else:  # अंत में जगह नहीं: मुख्य ख़बर के बाद (अकेला बैनर नए पृष्ठ पर न जाए)
+                    cut = inner.find("</article>") + len("</article>")
+                    inner = inner[:cut] + ad_html(ban, "banner") + inner[cut:]
+            if left >= 35 and (unused or ads["boxes"] or house):
+                pool = unused or ads["boxes"]
+                # अगला खंड इसी पृष्ठ पर आ गया तो यह भराव नहीं लगेगा (ऊपर <!--TAIL--> हटता है)
+                prev_tail = tail_row(pool, house, left, 4 if str(job.get("page_size")).upper() == "A3" else 3)
+                inner += "<!--TAIL-->"
+                used_ads.update(a.get("id") for a in pool[:4])
+            elif unused:
+                inner += ad_html(unused[box_i % len(unused)], "box")
+                box_i += 1
+        prev_key = key
+        secs += (f"<section class='sec{' cont' if cont else ''}' data-k='{key}'><div class='sechead'>{sec_mark}<span class='t'>{H(sec_names[key])}</span>"
                  f"<span class='d'>{H(job.get('name', ''))} • {H(job.get('date', ''))}</span></div>{inner}</section>")
+    secs = secs.replace("<!--TAIL-->", prev_tail)
     if last_key:
         secs = secs[: secs.rfind("</section>")] + imprint_html(job) + "</section>"
     else:
@@ -321,8 +470,8 @@ def imprint_html(job: dict) -> str:
 
 def footer_template(job: dict, font_b64: str) -> str:
     """हर पृष्ठ के नीचे: नाम • दिनांक • पृष्ठ X/Y (फ़ॉन्ट साथ में, ताकि हिंदी सही दिखे)"""
-    return (f"<style>@font-face{{font-family:F;src:url(data:font/ttf;base64,{font_b64});}}"
-            f".f{{font-family:F;font-size:8px;width:100%;margin:0 10mm;display:flex;justify-content:space-between;"
+    return (f"<style>@font-face{{font-family:'NBFoot';src:url(data:font/ttf;base64,{font_b64});}}"
+            f".f{{font-family:'NBFoot','Martel';font-size:8px;width:100%;margin:0 10mm;display:flex;justify-content:space-between;"
             f"border-top:1px solid #333;padding-top:2px;color:#222}}</style>"
             f"<div class='f'><span>{H(job.get('name', ''))} • {H(job.get('date', ''))}</span>"
             f"<span>{H((job.get('brand') or {}).get('site', ''))}</span>"
@@ -334,25 +483,115 @@ def footer_template(job: dict, font_b64: str) -> str:
 FIT_FRONT = """
 () => {
   const f = document.querySelector('.front'); if (!f) return;
-  const over = el => el && (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1);
-  const all = () => [f, f.querySelector('.lead'), f.querySelector('.lead .txt'), f.querySelector('.side')];
-  for (let i = 0; i < 80; i++) {
-    const [F, L, T, S] = all();
-    if (over(S)) { const x = S.querySelectorAll('.ix'); if (x.length) { x[x.length - 1].remove(); continue; } }
-    if (!(over(F) || over(L) || over(T))) break;
+  const over = el => !!el && (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1);
+  for (let i = 0; i < 120; i++) {
+    const L = f.querySelector('.lead'), T = f.querySelector('.lead .txt'), S = f.querySelector('.side');
+    const leadOver = over(L) || over(T), sideOver = over(S), anyOver = leadOver || sideOver || over(f);
+    if (!anyOver) break;
     const b = f.querySelectorAll('.briefs article');
     const ps = f.querySelectorAll('.lead .txt p:not(.more)');
     const img = f.querySelector('.lead figure img');
-    if (b.length > 3) { b[b.length - 1].remove(); continue; }
-    if (img && !img.dataset.small) { img.dataset.small = 1; img.style.height = '52mm'; continue; }
-    if (ps.length > 2) { ps[ps.length - 1].remove(); continue; }
-    if (b.length) { b[b.length - 1].remove(); if (b.length === 1) f.querySelector('.briefs').remove(); continue; }
-    if (ps.length > 1) { ps[ps.length - 1].remove(); continue; }
+    const ix = S ? S.querySelectorAll('.ix') : [];
+    const sa = f.querySelector('.sidead'), fa = f.querySelector('.frontad');
+    const dropBrief = () => { b[b.length - 1].remove(); if (b.length === 1) f.querySelector('.briefs').remove(); };
+    if (leadOver && ps.length > 3) { ps[ps.length - 1].remove(); continue; }   // मुख्य ख़बर के 3 पैराग्राफ़ तक
+    if (b.length > 3) { dropBrief(); continue; }                               // संक्षेप में: 3 तक
+    if (leadOver && img && !img.dataset.small) { img.dataset.small = 1; img.style.height = '52mm'; continue; }
+    if (b.length) { dropBrief(); continue; }                                   // फिर संक्षेप पूरा
+    if (sideOver && ix.length > 4) { ix[ix.length - 1].remove(); continue; }   // इस अंक में: 4 तक
+    if (sideOver && sa) { sa.remove(); continue; }                             // फिर बगल का विज्ञापन
+    if (sideOver && ix.length) { ix[ix.length - 1].remove(); continue; }
+    if (leadOver && ps.length > 1) { ps[ps.length - 1].remove(); continue; }
+    if (fa) { fa.remove(); continue; }
     break;
   }
   f.querySelectorAll('.ix-sec').forEach(h => { const n = h.nextElementSibling; if (!n || !n.classList.contains('ix')) h.remove(); });
 }
 """
+
+
+def pdf_font_problem(pdf: bytes) -> str:
+    """PDF में हमारे फ़ॉन्ट (Martel/Rozha) सच में लगे हों — वरना हिंदी की जगह बॉक्स आते हैं"""
+    from pypdf import PdfReader
+    names = set()
+    try:
+        for pg in PdfReader(io.BytesIO(pdf)).pages[:3]:
+            fonts = (pg.get("/Resources") or {}).get("/Font") or {}
+            for ref in fonts.values():
+                names.add(str(ref.get_object().get("/BaseFont", "")))
+    except Exception:  # noqa: BLE001
+        return ""
+    need = [n for n in ("Martel", "RozhaOne") if not any(n in x for x in names)]
+    return ", ".join(need)
+
+
+def find_gaps(pdf: bytes, job: dict, min_mm: float = 30) -> dict:
+    """कॉलमों के नीचे छूटी ख़ाली जगह: [{before: story_id, mm}] — अगली ख़बर (जो जगह न होने से आगे गई) से पहले"""
+    import pypdfium2 as pdfium
+    a3 = str(job.get("page_size", "A4")).upper() == "A3"
+    ncol = 4 if a3 else 3
+    mm = 72 / 25.4
+    out = []
+    doc = pdfium.PdfDocument(pdf)
+    W, Hh = doc[0].get_size()
+    left, right, top, bottom = 10 * mm, W - 10 * mm, 11 * mm, Hh - 14 * mm
+    gap = 5 * mm
+    colw = (right - left - gap * (ncol - 1)) / ncol
+    cols = [(left + c * (colw + gap), left + c * (colw + gap) + colw) for c in range(ncol)]
+    info = []  # हर पृष्ठ: [(कॉलम का ख़ाली मिमी, ऊपर से शुरू होने वाली ख़बर)]
+    sec_start: dict[str, int] = {}
+    for pi in range(len(doc)):
+        page = doc[pi]
+        img = page.render(scale=1).to_pil().convert("L")
+        px = img.load()
+        tp = page.get_textpage()
+        txt = tp.get_text_range(0, tp.count_chars())
+        marks = []
+        for m in re.finditer(r"QQ(S?[a-z]?\d*)QQ", txt):
+            l, b, r_, t = tp.get_charbox(m.start())
+            marks.append((m.group(1), l, Hh - t))
+        # पूरी चौड़ाई वाले हिस्से (शीर्षक/फ़ोटो/बैनर) कहाँ तक: कॉलमों के बीच की ख़ाली पट्टी में गहरी स्याही
+        span_bottom = int(top)
+        gutters = [int(cols[c][1] + 2) for c in range(ncol - 1)] + [int(cols[c + 1][0] - 2) for c in range(ncol - 1)]
+        for y in range(int(top), int(bottom)):
+            if any(px[x, y] < 120 for x in gutters):
+                span_bottom = y
+        row = []
+        for x0, x1 in cols:
+            last = int(top)
+            for y in range(int(bottom), int(top), -1):
+                if any(px[x, y] < 200 for x in range(int(x0) + 3, int(x1) - 3, 2)):
+                    last = y
+                    break
+            col_top = next((y for y in range(span_bottom + 1, int(bottom))
+                            if any(px[x, y] < 200 for x in range(int(x0) + 3, int(x1) - 3, 2))), int(bottom))
+            in_col = sorted((my, k) for k, mx, my in marks if x0 - 4 <= mx <= x1 and not k.startswith("S") and my >= span_bottom - 8)
+            first_story = in_col[0][1] if in_col and in_col[0][0] <= col_top + 14 * mm else None
+            row.append(((bottom - last) / mm, first_story))
+        info.append(row)
+        for k, mx, my in marks:
+            if k.startswith("S"):
+                sec_start.setdefault(k[1:], pi)
+    # हर खंड का आख़िरी पृष्ठ और उस पर बची जगह (बराबर बँटे कॉलमों के नीचे)
+    order = sorted(sec_start.items(), key=lambda kv: kv[1])
+    sec_last = {}
+    for i, (k, st) in enumerate(order):
+        sec_last[k] = (order[i + 1][1] - 1) if i + 1 < len(order) else len(info) - 1
+    tails = {k: round(min(g for g, _ in info[lp]), 1) for k, lp in sec_last.items() if lp < len(info)}
+    last_pages = set(sec_last.values())
+    for pi, row in enumerate(info):
+        if pi == 0 or pi in last_pages:
+            continue  # मुखपृष्ठ और खंडों के आख़िरी पृष्ठ (उन्हें अलग से भरते हैं)
+        gs = [g for g, _ in row]
+        if min(gs) > 15 and max(gs) - min(gs) < 10:
+            continue  # खंड का आख़िरी (बराबर बँटा) पृष्ठ
+        for c, (g, _) in enumerate(row):
+            if g < min_mm:
+                continue
+            nxt = row[c + 1][1] if c + 1 < len(row) else (info[pi + 1][0][1] if pi + 1 < len(info) else None)
+            if nxt:
+                out.append({"before": nxt, "mm": round(g, 1)})
+    return {"gaps": out, "tails": tails}
 
 
 def find_pages(pdf: bytes) -> tuple[dict, int]:
@@ -379,6 +618,22 @@ def front_thumb(pdf_path: str, out_jpg: str, width: int = 900) -> None:
     img.save(out_jpg, quality=82)
 
 
+def install_system_fonts() -> None:
+    """फ़ॉन्ट सिस्टम में भी डालें: पृष्ठ के नीचे की पट्टी (footer) सिर्फ़ सिस्टम-फ़ॉन्ट से छपती है"""
+    import shutil
+    import subprocess
+    dst = Path.home() / ".local" / "share" / "fonts" / "newsbot"
+    dst.mkdir(parents=True, exist_ok=True)
+    changed = False
+    for f in EP_FONTS:
+        src, out = FONT_DIR / f, dst / f
+        if src.exists() and (not out.exists() or out.stat().st_size != src.stat().st_size):
+            shutil.copyfile(src, out)
+            changed = True
+    if changed and shutil.which("fc-cache"):
+        subprocess.run(["fc-cache", "-f", str(dst)], check=False, capture_output=True)
+
+
 def launch_browser(pw):
     """GitHub runner पर Google Chrome पहले से होता है; न मिले तो Playwright का Chromium (एक बार डाउनलोड)"""
     try:
@@ -399,16 +654,23 @@ def render_epaper(job: dict, out_pdf: str, image_paths: dict, logo_path: str | N
     from playwright.sync_api import sync_playwright
 
     ensure_ep_fonts()
+    install_system_fonts()
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
         (t / "fonts").mkdir()
-        for f in ("masthead.ttf", "serif.ttf"):
+        for f in EP_FONTS:
             (t / "fonts" / f).write_bytes((FONT_DIR / f).read_bytes())
         imgs = {}
-        for sid, p in image_paths.items():
+        for sid, p in drop_shared_images(image_paths).items():
             name = prep_image(p, t / f"img{sid}.jpg")
             if name:
                 imgs[sid] = name
+        for k, ad in enumerate(job.get("ads") or []):
+            name = prep_image(ad.get("path", ""), t / f"ad{k}.jpg", 1600) if ad.get("path") else None
+            ad["file"] = name
+            if name:
+                with Image.open(t / name) as im_:
+                    ad["ratio"] = im_.height / max(1, im_.width)
         if logo_path:
             try:
                 lg = Image.open(logo_path)
@@ -416,26 +678,57 @@ def render_epaper(job: dict, out_pdf: str, image_paths: dict, logo_path: str | N
                 job = dict(job, logo_file="logo.png")
             except Exception:  # noqa: BLE001
                 pass
-        fb64 = base64.b64encode((FONT_DIR / "serif.ttf").read_bytes()).decode()
+        fb64 = base64.b64encode((FONT_DIR / "body-400.ttf").read_bytes()).decode()
         with sync_playwright() as pw:
             browser = launch_browser(pw)
             page = browser.new_page()
             pages: dict = {}
             total = None
+            fills: dict | None = None
+            tails: dict | None = None
             pdf = b""
-            for _ in range(2):  # पहला दौर: पृष्ठ संख्याएँ पता करने के लिए; दूसरा: अंतिम
-                (t / "index.html").write_text(build_html(job, imgs, pages, total), encoding="utf-8")
+            ads = pick_ads(job)
+            conts: set = set()
+            for rnd in range(5):  # 1: लेआउट; 2: ख़ाली जगह में विज्ञापन + पृष्ठ संख्या; आगे: खंड जोड़ना/पृष्ठ संख्या
+                (t / "index.html").write_text(build_html(job, imgs, pages, total, fills, tails, conts), encoding="utf-8")
                 page.goto((t / "index.html").as_uri())
                 page.evaluate("document.fonts.ready")
+                bad = page.evaluate("async () => { await document.fonts.ready; return [...document.fonts].filter(f => f.status === 'error').map(f => f.family) }")
+                ok = page.evaluate("""() => document.fonts.check("16px 'NBBody'", 'हिंदी') && document.fonts.check("16px 'NBMast'", 'हिंदी')""")
+                if bad or not ok:
+                    raise RuntimeError(f"हिंदी फ़ॉन्ट लोड नहीं हुआ ({', '.join(bad) or 'NBBody/NBMast'}) — PDF नहीं भेजी")
                 page.wait_for_load_state("networkidle")
                 page.emulate_media(media="print")
-                page.set_viewport_size({"width": 718 if job.get("page_size", "A4") != "A3" else 1047, "height": 1123})  # पृष्ठ की छपाई-चौड़ाई
+                page.set_viewport_size({"width": 718 if job.get("page_size", "A4") != "A3" else 1047, "height": 1123})
                 page.evaluate(FIT_FRONT)
                 pdf = page.pdf(prefer_css_page_size=True, print_background=True, display_header_footer=True,
                                header_template="<span></span>", footer_template=footer_template(job, fb64),
                                margin={"top": "11mm", "bottom": "14mm", "left": "10mm", "right": "10mm"})
-                pages, total = find_pages(pdf)
+                new_pages, total = find_pages(pdf)
+                if fills is None:
+                    fills = {}
+                    found = find_gaps(pdf, job)
+                    tails = found["tails"]
+                    if ads["boxes"] or job.get("house_ad"):
+                        k = 0
+                        for g in found["gaps"]:
+                            ad = ads["boxes"][k % len(ads["boxes"])] if ads["boxes"] else None
+                            fills[g["before"]] = {"mm": g["mm"], "ad": ad}
+                            k += 1
+                    pages = new_pages
+                    continue
+                # जिस खंड के आख़िरी पृष्ठ पर आधे से ज़्यादा जगह बची, अगला खंड वहीं से
+                more = {k for k, v in find_gaps(pdf, job)["tails"].items() if v >= 120} - conts
+                last_sec = [k for k in ("b", "s", "n") if any(section_of(x) == k for x in job["stories"])][-1:]
+                more -= set(last_sec)
+                if new_pages == pages and not more:
+                    break
+                conts |= more
+                pages = new_pages
             browser.close()
+        missing = pdf_font_problem(pdf)
+        if missing:
+            raise RuntimeError(f"PDF में हिंदी फ़ॉन्ट नहीं लगा ({missing}) — PDF नहीं भेजी")
         Path(out_pdf).write_bytes(pdf)
     if thumb_jpg:
         try:
