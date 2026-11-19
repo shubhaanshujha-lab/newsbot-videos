@@ -213,6 +213,10 @@ figcaption {{ font-size: 7.6pt; color: #444; margin-top: .6mm; font-style: itali
 .ad.house .h2 {{ font-family: 'NBMast', 'NBBody'; font-size: 15pt; color: var(--brand); line-height: 1.25; margin: 1mm 0; }}
 .ad.house .h3 {{ font-weight: 700; font-size: 10pt; }}
 .ad.house.banner .hb {{ padding: 3mm; }}
+.ad.house.compact .hb {{ padding: 2mm 1mm; }}
+.ad.house.compact .h2 {{ font-size: 12pt; margin: 0; }}
+.ad.house.compact .h3 {{ font-size: 8.5pt; }}
+.ad.house {{ display: flex; flex-direction: column; justify-content: center; overflow: hidden; }}
 .tailrow {{ column-span: all; display: grid; gap: 4mm; margin-top: 3mm; break-inside: avoid; }}
 .tailrow .ad {{ margin: 0; }}
 .tailrow .ad img {{ width: 100%; }}
@@ -255,8 +259,12 @@ def ad_html(ad: dict, kind: str) -> str:
     return f"<div class='ad {kind}'><span class='adl'>विज्ञापन</span>{img}</div>"
 
 
-def house_html(house: dict, kind: str = "box") -> str:
+def house_html(house: dict, kind: str = "box", compact: bool = False) -> str:
     contact = " • ".join(x for x in [house.get("phone", ""), house.get("email", "")] if x)
+    if compact:  # छोटी जगह (24-38 मिमी) के लिए एक-दो पंक्ति वाला रूप
+        return (f"<div class='ad house {kind} compact'><span class='adl'>विज्ञापन</span><div class='hb'>"
+                f"<div class='h2'>{H(house.get('text') or 'अपने व्यवसाय का विज्ञापन यहाँ दें')}</div>"
+                f"<div class='h3'>{H(contact)}</div></div></div>")
     return (f"<div class='ad house {kind}'><span class='adl'>विज्ञापन</span><div class='hb'><div class='h1'>विज्ञापन हेतु संपर्क करें</div>"
             f"<div class='h2'>{H(house.get('text') or 'अपने व्यवसाय का विज्ञापन यहाँ दें')}</div>"
             f"<div class='h3'>{H(contact)}</div></div></div>")
@@ -271,13 +279,16 @@ def pick_ads(job: dict) -> dict:
 
 def fill_html(ad: dict | None, house: dict | None, max_mm: float) -> str:
     """ख़ाली जगह भरने वाला विज्ञापन — ठीक उतनी ऊँचाई तक"""
-    h = max(25.0, max_mm - 6)
+    h = max(18.0, max_mm - 6)
     if ad:
         return (f"<div class='ad box fill' style='max-height:{h:.1f}mm'><span class='adl'>विज्ञापन</span>"
                 + (f"<a href='{H(ad['link'])}'>" if ad.get("link") else "")
                 + f"<img src='{H(ad['file'])}' style='max-height:{h - 4:.1f}mm;object-fit:contain'>"
                 + ("</a>" if ad.get("link") else "") + "</div>")
-    return house_html(house or {}).replace("class='ad house box'", f"class='ad house box fill' style='height:{min(h, 70):.1f}mm'")
+    hh = min(h, 70)
+    if hh < 38:
+        return house_html(house or {}, compact=True).replace("class='ad house box compact'", f"class='ad house box compact fill' style='height:{hh:.1f}mm'")
+    return house_html(house or {}).replace("class='ad house box'", f"class='ad house box fill' style='height:{hh:.1f}mm'")
 
 
 def tail_row(boxes: list, house: dict | None, mm: float, ncol: int) -> str:
@@ -360,7 +371,8 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
     lead_more = f"<p class='more'>पूरी ख़बर: {H(lead.get('short_url') or lead.get('url') or '')}{f' • पृष्ठ {lp} भी देखें' if lp and lp > 1 else ''}</p>"
     ads = pick_ads(job)
     house = job.get("house_ad")
-    front_box = ("<div class='sidead'>" + ad_html(ads["front_box"][0], "box") + "</div>") if ads["front_box"] else ""
+    front_box = ("<div class='sidead'>" + ad_html(ads["front_box"][0], "box") + "</div>") if ads["front_box"] else (
+        "<div class='sidead'>" + house_html(house) + "</div>" if house else "")
     front_banner = ("<div class='frontad'>" + ad_html(ads["front_banner"][0], "banner") + "</div>") if ads["front_banner"] else ""
     front = f"""
 <section class='front'>{mast}
@@ -421,6 +433,10 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
                 prev_tail = tail_row(pool, house, left, 4 if str(job.get("page_size")).upper() == "A3" else 3)
                 inner += "<!--TAIL-->"
                 used_ads.update(a.get("id") for a in pool[:4])
+            elif left >= 24 and house and not unused:  # थोड़ी जगह: पतली पट्टी
+                prev_tail = house_html(house, "banner", compact=True).replace(
+                    "class='ad house banner compact'", f"class='ad house banner compact' style='height:{left - 6:.1f}mm'")
+                inner += "<!--TAIL-->"
             elif unused:
                 inner += ad_html(unused[box_i % len(unused)], "box")
                 box_i += 1
@@ -534,7 +550,7 @@ def pdf_font_problem(pdf: bytes) -> str:
     return ", ".join(need)
 
 
-def find_gaps(pdf: bytes, job: dict, min_mm: float = 30) -> dict:
+def find_gaps(pdf: bytes, job: dict, min_mm: float = 24) -> dict:
     """कॉलमों के नीचे छूटी ख़ाली जगह: [{before: story_id, mm}] — अगली ख़बर (जो जगह न होने से आगे गई) से पहले"""
     import pypdfium2 as pdfium
     a3 = str(job.get("page_size", "A4")).upper() == "A3"
@@ -737,6 +753,9 @@ def render_epaper(job: dict, out_pdf: str, image_paths: dict, logo_path: str | N
                     fills = {}
                     found = find_gaps(pdf, job)
                     tails = found["tails"]
+                    print(f"  ई-पेपर: {len(found['gaps'])} कॉलमों में ख़ाली जगह मिली "
+                          f"({', '.join(str(g['mm']) for g in found['gaps'][:12])} मिमी); खंड-अंत की जगह: {tails}; "
+                          f"विज्ञापन: {len(ads['boxes'])} बॉक्स, {len(ads['banners'])} बैनर, अपना: {'हाँ' if job.get('house_ad') else 'नहीं'}", flush=True)
                     if ads["boxes"] or job.get("house_ad"):
                         k = 0
                         for g in found["gaps"]:
