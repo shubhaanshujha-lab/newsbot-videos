@@ -141,7 +141,11 @@ def make_epaper(inst: dict, ej: dict) -> int:
         if lu and download(lu, os.path.join(tmp, "logo"), 5):
             logo = os.path.join(tmp, "logo")
         pdf, thumb = os.path.join(tmp, "ep.pdf"), os.path.join(tmp, "ep.jpg")
-        pages = render_epaper(job, pdf, imgs, logo, thumb)
+        mast = None
+        mu = job.get("mast_logo")
+        if mu and download(mu, os.path.join(tmp, "mast"), 8):
+            mast = os.path.join(tmp, "mast")
+        pages = render_epaper(job, pdf, imgs, logo, thumb, mast)
         upload_chunks(inst, eid, pdf, "", action="ep_chunk", field="pdf", extra={"pages": str(pages)})
         files = None
         if os.path.exists(thumb):

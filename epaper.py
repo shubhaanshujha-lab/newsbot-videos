@@ -148,6 +148,10 @@ p {{ margin: 0 0 .45em; padding-top: .06em; text-align: justify; }}
 .mast .topline {{ display: flex; justify-content: space-between; font-size: 8.4pt; color: #333; border-bottom: 1px solid var(--rule); padding-bottom: 1mm; margin-bottom: 1mm; }}
 .mast .name {{ padding: 0 38mm; font-family: 'NBMast', 'NBBody'; font-size: {60 if not a3 else 92}pt; line-height: 1.02; color: var(--brand); letter-spacing: .5pt; margin: 1mm 0 0; }}
 .mast .logo {{ position: absolute; left: 0; top: 9mm; max-height: 20mm; max-width: 34mm; }}
+.mast .name.img {{ padding: 1mm 38mm 0; }}
+.mast .mastimg {{ max-height: 26mm; max-width: 100%; display: inline-block; vertical-align: middle; }}
+.sechead .slogo {{ height: 7mm; max-width: 28mm; object-fit: contain; vertical-align: middle; margin-right: 2mm; }}
+.imprint .ilogo {{ height: 6mm; vertical-align: middle; margin-right: 2mm; }}
 .mast .ear {{ position: absolute; right: 0; top: 9mm; width: 36mm; border: 1px solid var(--rule); padding: 1.5mm; font-size: 7.6pt; line-height: 1.3; text-align: left; }}
 .mast .ear b {{ color: var(--brand); }}
 .mast .tag {{ font-size: 10pt; font-style: italic; color: #333; margin-top: .5mm; }}
@@ -314,6 +318,8 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
     rib_l = " • ".join(x for x in [job.get("volume_text", ""), job.get("place", "")] if x)
     rib_r = " • ".join(x for x in [pg_txt, ip.get("price", "")] if x)
     logo = f"<img class='logo' src='{H(job['logo_file'])}'>" if job.get("logo_file") else ""
+    mast_name = (f"<div class='name img'><img class='mastimg' src='{H(job['mast_file'])}' alt='{H(job.get('name', ''))}'></div>"
+                 if job.get("mast_file") else f"<div class='name'>{H(job.get('name', ''))}</div>")
     ear = ""
     if job.get("ear"):
         ear = f"<div class='ear'>{job['ear']}</div>"
@@ -321,7 +327,7 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
 <div class='mast'>
   <div class='topline'><span>{H(ip.get('rni_label', 'RNI'))} : {H(ip.get('rni', '—'))}</span><span>{H(job.get('edition_label', ''))}</span><span>{H(brand.get('site', ''))}</span></div>
   {logo}{ear}
-  <div class='name'>{H(job.get('name', ''))}</div>
+  {mast_name}
   <div class='tag'>{H(job.get('tagline', ''))}</div>
 </div>
 <div class='ribbon'><span>{H(rib_l)}</span><span>{H(job.get('weekday', ''))}, {H(job.get('date', ''))}</span><span>{H(rib_r)}</span></div>
@@ -373,6 +379,7 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
     last_key = None
     box_i = ban_i = 0
     used_ads = {f["ad"].get("id") for f in (fills or {}).values() if f.get("ad")}
+    slogo = f"<img class='slogo' src='{H(job['logo_file'])}'>" if job.get("logo_file") else ""
     prev_key = None
     prev_tail = ""
     for key in ("b", "s", "n"):
@@ -419,7 +426,7 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
                 box_i += 1
         prev_key = key
         secs += (f"<section class='sec{' cont' if cont else ''}' data-k='{key}'><div class='sechead'>{sec_mark}<span class='t'>{H(sec_names[key])}</span>"
-                 f"<span class='d'>{H(job.get('name', ''))} • {H(job.get('date', ''))}</span></div>{inner}</section>")
+                 f"<span class='d'>{slogo}{H(job.get('name', ''))} • {H(job.get('date', ''))}</span></div>{inner}</section>")
     secs = secs.replace("<!--TAIL-->", prev_tail)
     if last_key:
         secs = secs[: secs.rfind("</section>")] + imprint_html(job) + "</section>"
@@ -464,16 +471,18 @@ def imprint_html(job: dict) -> str:
     if ip.get("extra"):
         rows.append(H(ip["extra"]))
     rows.append("यह ई-संस्करण वेबसाइट पर प्रकाशित ख़बरों का संकलन है; पूरी और ताज़ा ख़बरें वेबसाइट पर पढ़ें।")
-    return (f"<div class='imprint'><span class='name'>{H(job.get('name', ''))}</span> — "
+    il = f"<img class='ilogo' src='{H(job['logo_file'])}'>" if job.get("logo_file") else ""
+    return (f"<div class='imprint'>{il}<span class='name'>{H(job.get('name', ''))}</span> — "
             + " &nbsp;|&nbsp; ".join(rows) + "</div>")
 
 
-def footer_template(job: dict, font_b64: str) -> str:
-    """हर पृष्ठ के नीचे: नाम • दिनांक • पृष्ठ X/Y (फ़ॉन्ट साथ में, ताकि हिंदी सही दिखे)"""
+def footer_template(job: dict, font_b64: str, logo_b64: str = "") -> str:
+    """हर पृष्ठ के नीचे: (लोगो) नाम • दिनांक • पृष्ठ X/Y (फ़ॉन्ट साथ में, ताकि हिंदी सही दिखे)"""
+    lg = f"<img src='data:image/png;base64,{logo_b64}' style='height:13px;vertical-align:middle;margin-right:4px'>" if logo_b64 else ""
     return (f"<style>@font-face{{font-family:'NBFoot';src:url(data:font/ttf;base64,{font_b64});}}"
             f".f{{font-family:'NBFoot','Martel';font-size:8px;width:100%;margin:0 10mm;display:flex;justify-content:space-between;"
             f"border-top:1px solid #333;padding-top:2px;color:#222}}</style>"
-            f"<div class='f'><span>{H(job.get('name', ''))} • {H(job.get('date', ''))}</span>"
+            f"<div class='f'><span>{lg}{H(job.get('name', ''))} • {H(job.get('date', ''))}</span>"
             f"<span>{H((job.get('brand') or {}).get('site', ''))}</span>"
             f"<span>पृष्ठ <span class='pageNumber'></span>/<span class='totalPages'></span></span></div>")
 
@@ -649,7 +658,7 @@ def launch_browser(pw):
 
 
 def render_epaper(job: dict, out_pdf: str, image_paths: dict, logo_path: str | None = None,
-                  thumb_jpg: str | None = None) -> int:
+                  thumb_jpg: str | None = None, mast_path: str | None = None) -> int:
     """image_paths: {story_id: local file} — लौटाता है पृष्ठ संख्या"""
     from playwright.sync_api import sync_playwright
 
@@ -671,11 +680,30 @@ def render_epaper(job: dict, out_pdf: str, image_paths: dict, logo_path: str | N
             if name:
                 with Image.open(t / name) as im_:
                     ad["ratio"] = im_.height / max(1, im_.width)
+        logo_b64 = ""
         if logo_path:
             try:
                 lg = Image.open(logo_path)
+                lg.load()
+                lg = lg.convert("RGBA")
+                lg.thumbnail((600, 300))
                 lg.save(t / "logo.png")
                 job = dict(job, logo_file="logo.png")
+                small = lg.copy()
+                small.thumbnail((160, 44))
+                buf = io.BytesIO()
+                small.save(buf, "PNG")
+                logo_b64 = base64.b64encode(buf.getvalue()).decode()
+            except Exception:  # noqa: BLE001
+                pass
+        if mast_path:  # मास्टहेड का डिज़ाइन किया हुआ लोगो (नाम की जगह)
+            try:
+                mi = Image.open(mast_path)
+                mi.load()
+                mi = mi.convert("RGBA")
+                mi.thumbnail((2400, 600))
+                mi.save(t / "mast.png")
+                job = dict(job, mast_file="mast.png")
             except Exception:  # noqa: BLE001
                 pass
         fb64 = base64.b64encode((FONT_DIR / "body-400.ttf").read_bytes()).decode()
@@ -702,7 +730,7 @@ def render_epaper(job: dict, out_pdf: str, image_paths: dict, logo_path: str | N
                 page.set_viewport_size({"width": 718 if job.get("page_size", "A4") != "A3" else 1047, "height": 1123})
                 page.evaluate(FIT_FRONT)
                 pdf = page.pdf(prefer_css_page_size=True, print_background=True, display_header_footer=True,
-                               header_template="<span></span>", footer_template=footer_template(job, fb64),
+                               header_template="<span></span>", footer_template=footer_template(job, fb64, logo_b64),
                                margin={"top": "11mm", "bottom": "14mm", "left": "10mm", "right": "10mm"})
                 new_pages, total = find_pages(pdf)
                 if fills is None:
@@ -741,5 +769,5 @@ def render_epaper(job: dict, out_pdf: str, image_paths: dict, logo_path: str | N
 if __name__ == "__main__":
     data = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     n = render_epaper(data["job"], sys.argv[2], {str(k): v for k, v in (data.get("images") or {}).items()},
-                      data.get("logo"), sys.argv[2].replace(".pdf", ".jpg"))
+                      data.get("logo"), sys.argv[2].replace(".pdf", ".jpg"), data.get("mast"))
     print(f"{n} पृष्ठ")
