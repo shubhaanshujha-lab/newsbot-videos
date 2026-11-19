@@ -79,6 +79,27 @@ def para_html(text: str) -> str:
     return "<p>" + H(text.strip()) + "</p>"
 
 
+def credit_html(st: dict) -> str:
+    """समाचार-पत्रों जैसी पंक्ति: "4thcolumn | जगदलपुर" (पहले पैराग्राफ़ के ऊपर)"""
+    if not st.get("credit_name") and not st.get("place"):
+        return ""
+    name = f"<b>{H(st['credit_name'])}</b>" if st.get("credit_name") else ""
+    sep = " <span class='cs'>|</span> " if name and st.get("place") else ""
+    return f"<div class='credit'>{name}{sep}{H(st.get('place') or '')}</div>"
+
+
+def first_paras(st: dict, body: list) -> list[str]:
+    out = []
+    for i, b in enumerate(body):
+        t = H(str(b).strip())
+        if i == 0 and st.get("date_short"):
+            t = f"<b class='dl'>{H(st['date_short'])}।</b> " + t
+        out.append(f"<p>{t}</p>")
+    if out:
+        out[0] = credit_html(st) + out[0]
+    return out
+
+
 def story_html(st: dict, cls: str = "", lead_limit: int = 0) -> str:
     """एक ख़बर; lead_limit > 0 हो तो उतने अक्षर तक का पाठ (मुखपृष्ठ के लिए)"""
     body = [b for b in (st.get("body") or []) if str(b).strip()]
@@ -93,13 +114,7 @@ def story_html(st: dict, cls: str = "", lead_limit: int = 0) -> str:
         body = out
     else:
         more = False
-    dl = st.get("dateline", "")
-    paras = []
-    for i, b in enumerate(body):
-        t = H(str(b).strip())
-        if i == 0 and dl:
-            t = f"<b class='dl'>{H(dl)}।</b> " + t
-        paras.append(f"<p>{t}</p>")
+    paras = first_paras(st, body)
     fig = ""
     if st.get("img"):
         fig = (f"<figure class='{'wide' if 'top' in cls else ''}'><img src='{H(st['img'])}'>"
@@ -142,6 +157,9 @@ body {{ margin: 0; font-family: 'NBBody'; font-size: {base - .6}pt; line-height:
 .mk {{ font-size: 1px; color: #fff; position: absolute; }}
 p {{ margin: 0 0 .45em; padding-top: .06em; text-align: justify; }}
 .dl {{ font-weight: 700; }}
+.credit {{ font-size: .86em; font-weight: 700; color: #333; margin: .4mm 0 .8mm; break-after: avoid; letter-spacing: .2pt; }}
+.credit b {{ color: var(--brand); font-weight: 800; }}
+.credit .cs {{ color: #999; font-weight: 400; margin: 0 .5mm; }}
 
 /* ── मास्टहेड ── */
 .mast {{ text-align: center; border-bottom: 3px double var(--rule); padding-bottom: 2mm; position: relative; }}
@@ -316,8 +334,11 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
     sec_names = {**SECTION_NAMES, **(job.get("section_names") or {})}
     for st in stories:
         st["img"] = imgs.get(str(st["id"]))
-        loc = (st.get("district") or "").strip()
-        st["dateline"] = f"{loc}, {job.get('date_short', '')}" if loc else ""
+        # स्थान: बॉट से (ज़िला / ख़बर का प्रकार); पुराने बॉट से न आए तो ज़िला या खंड का नाम
+        st["place"] = (st.get("place") or st.get("district") or
+                       ("राष्ट्रीय" if section_of(st) == "n" else sec_names.get(section_of(st), ""))).strip()
+        st["credit_name"] = (job.get("credit") or "").strip()
+        st["date_short"] = job.get("date_short", "")
         st["caption"] = st.get("caption") or (st["headline"][:70] + (f" (फ़ोटो: {st['source']})" if st.get("source") else ""))
     # मुखपृष्ठ की प्रमुख ख़बर: प्राथमिकता वाली + फ़ोटो वाली पहले
     order = sorted(stories, key=lambda s: (-(s.get("priority") or 0), 0 if s.get("img") else 1))
@@ -359,14 +380,12 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
             idx += f"<div class='ix'><span>{H(hl)}</span><span class='pg'>{'पृ. ' + str(p) if p else ''}</span></div>"
     lead_fig = f"<figure><img src='{H(lead['img'])}'><figcaption>{H(lead['caption'])}</figcaption></figure>" if lead.get("img") else ""
     body, n = [], 0
-    for i, b in enumerate(lead.get("body") or []):
+    for b in lead.get("body") or []:
         if n > 4000 and body:
             break
-        t = H(str(b).strip())
-        if i == 0 and lead.get("dateline"):
-            t = f"<b class='dl'>{H(lead['dateline'])}।</b> " + t
-        body.append(f"<p>{t}</p>")
+        body.append(b)
         n += len(b)
+    body = first_paras(lead, body)
     lp = pages.get(str(lead["id"]))
     lead_more = f"<p class='more'>पूरी ख़बर: {H(lead.get('short_url') or lead.get('url') or '')}{f' • पृष्ठ {lp} भी देखें' if lp and lp > 1 else ''}</p>"
     ads = pick_ads(job)
