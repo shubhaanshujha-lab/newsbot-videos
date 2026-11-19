@@ -122,7 +122,32 @@ def make_long(inst: dict, job: dict, brand: dict, music: str | None, tmp: str) -
     return secs
 
 
-def upload_chunks(inst: dict, lid: int, path: str, chapters: str) -> None:
+def make_epaper(inst: dict, ej: dict) -> int:
+    from epaper import render_epaper  # Chrome/Playwright सिर्फ़ ई-पेपर के लिए
+    eid, job = ej["id"], ej["job"]
+    with tempfile.TemporaryDirectory() as tmp:
+        imgs = {}
+        for st in job.get("stories") or []:
+            if st.get("image"):
+                p = os.path.join(tmp, f"e{st['id']}")
+                if download(st["image"], p, 15):
+                    imgs[str(st["id"])] = p
+        logo = None
+        lu = (job.get("brand") or {}).get("logo")
+        if lu and download(lu, os.path.join(tmp, "logo"), 5):
+            logo = os.path.join(tmp, "logo")
+        pdf, thumb = os.path.join(tmp, "ep.pdf"), os.path.join(tmp, "ep.jpg")
+        pages = render_epaper(job, pdf, imgs, logo, thumb)
+        upload_chunks(inst, eid, pdf, "", action="ep_chunk", field="pdf", extra={"pages": str(pages)})
+        files = None
+        if os.path.exists(thumb):
+            files = {"thumb": ("thumb.jpg", open(thumb, "rb").read(), "image/jpeg")}
+        call(inst, "ep_done", {"id": str(eid)}, files=files, timeout=280)
+        return pages
+
+
+def upload_chunks(inst: dict, lid: int, path: str, chapters: str, action: str = "long_chunk", field: str = "video",
+                  extra: dict | None = None) -> None:
     """टुकड़ों में भेजें; सर्वर बड़ा टुकड़ा न ले (अपलोड-सीमा) तो टुकड़ा छोटा करते जाएँ"""
     size = os.path.getsize(path)
     chunk, offset, part, tries = CHUNK, 0, 0, 0
@@ -132,9 +157,9 @@ def upload_chunks(inst: dict, lid: int, path: str, chapters: str) -> None:
             data = f.read(chunk)
             last = offset + len(data) >= size
             try:
-                call(inst, "long_chunk", {"id": str(lid), "part": str(part), "offset": str(offset), "last": "1" if last else "",
-                                          "chapters": chapters if last else ""},
-                     files={"video": (f"long-{lid}-{part}.bin", data, "application/octet-stream")}, timeout=600)
+                call(inst, action, {"id": str(lid), "part": str(part), "offset": str(offset), "last": "1" if last else "",
+                                    "chapters": chapters if last else "", **(extra or {})},
+                     files={field: (f"{field}-{lid}-{part}.bin", data, "application/octet-stream")}, timeout=600)
             except Exception as e:  # noqa: BLE001
                 msg = str(e)
                 if chunk > 512 * 1024 and ("upload failed (1)" in msg or "upload failed (2)" in msg or "HTTP 413" in msg or "forbidden" in msg):
@@ -170,9 +195,26 @@ def main() -> int:
             longs = call(inst, "long_list", timeout=280).get("items", [])
         except Exception:  # noqa: BLE001  (पुराने इंस्टॉल में लॉन्ग वीडियो नहीं)
             longs = []
-        if not items and not longs:
+        try:
+            eps = call(inst, "ep_list", timeout=120).get("items", [])
+        except Exception:  # noqa: BLE001  (पुराने इंस्टॉल में ई-पेपर नहीं)
+            eps = []
+        if not items and not longs and not eps:
             continue
-        log(f"[{name}] {len(items)} शॉर्ट, {len(longs)} लॉन्ग वीडियो बनाने हैं")
+        log(f"[{name}] {len(items)} शॉर्ट, {len(longs)} लॉन्ग वीडियो, {len(eps)} ई-पेपर बनाने हैं")
+        for ej in eps:  # ई-पेपर पहले (समय पर पहुँचना ज़रूरी)
+            try:
+                pages = make_epaper(inst, ej)
+                made += 1
+                log(f"[{name}] ✔ ई-पेपर #{ej['id']} ({pages} पृष्ठ)")
+            except Exception as e:  # noqa: BLE001
+                failed += 1
+                log(f"[{name}] ✘ ई-पेपर #{ej['id']}: {e}")
+                traceback.print_exc(limit=2)
+                try:
+                    call(inst, "ep_fail", {"id": str(ej["id"]), "msg": str(e)[:250]}, timeout=30)
+                except Exception:  # noqa: BLE001
+                    pass
         with tempfile.TemporaryDirectory() as tmp:
             logo = os.path.join(tmp, "logo.png")
             if brand.get("logo") and download(brand["logo"], logo, 5):

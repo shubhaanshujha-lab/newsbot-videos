@@ -1,2 +1,5 @@
 Pillow==11.3.0
 requests==2.32.4
+playwright==1.49.1
+pypdf==5.1.0
+pypdfium2==4.30.0
