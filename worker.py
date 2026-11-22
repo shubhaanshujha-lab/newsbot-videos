@@ -201,7 +201,8 @@ def main() -> int:
         items, brand = j.get("items", []), j.get("brand", {})
         try:
             longs = call(inst, "long_list", timeout=280).get("items", [])
-        except Exception:  # noqa: BLE001  (पुराने इंस्टॉल में लॉन्ग वीडियो नहीं)
+        except Exception as e:  # noqa: BLE001  (पुराने इंस्टॉल में लॉन्ग वीडियो नहीं)
+            log(f"[{name}] लॉन्ग वीडियो सूची नहीं मिली: {e}")
             longs = []
         try:
             eps = call(inst, "ep_list", timeout=120).get("items", [])
