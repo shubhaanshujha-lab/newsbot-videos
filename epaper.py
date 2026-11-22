@@ -32,7 +32,7 @@ EP_FONTS = {
     "body-700.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/martel/Martel-Bold.ttf",
     "body-800.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/martel/Martel-ExtraBold.ttf",
 }
-SECTION_NAMES = {"b": "बस्तर संभाग", "s": "प्रदेश", "n": "देश"}
+SECTION_NAMES = {"v": "विशेष", "b": "बस्तर संभाग", "s": "प्रदेश", "n": "देश"}
 H = html.escape
 
 
@@ -249,8 +249,11 @@ figcaption {{ font-size: 7.6pt; color: #444; margin-top: .6mm; font-style: itali
 """
 
 
+SECTION_KEYS = ("v", "b", "s", "n")  # v = रविवार विशेषांक का "विशेष" लेख (सबसे पहले)
+
+
 def section_of(st: dict) -> str:
-    return st.get("section") if st.get("section") in ("b", "s", "n") else "s"
+    return st.get("section") if st.get("section") in SECTION_KEYS else "s"
 
 
 def drop_shared_images(image_paths: dict) -> dict:
@@ -368,7 +371,7 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
     # इस अंक में (पृष्ठ संख्या दूसरे दौर में)
     idx = ""
     budget = 13 if job.get("page_size", "A4") != "A3" else 22  # मुखपृष्ठ पर जगह के हिसाब से
-    for key in ("b", "s", "n"):
+    for key in SECTION_KEYS:
         lst = [s for s in stories if section_of(s) == key and s is not lead]
         if not lst:
             continue
@@ -413,7 +416,7 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
     slogo = f"<img class='slogo' src='{H(job['logo_file'])}'>" if job.get("logo_file") else ""
     prev_key = None
     prev_tail = ""
-    for key in ("b", "s", "n"):
+    for key in SECTION_KEYS:
         lst = [s for s in stories if section_of(s) == key]
         if not lst:
             continue
@@ -785,7 +788,7 @@ def render_epaper(job: dict, out_pdf: str, image_paths: dict, logo_path: str | N
                     continue
                 # जिस खंड के आख़िरी पृष्ठ पर आधे से ज़्यादा जगह बची, अगला खंड वहीं से
                 more = {k for k, v in find_gaps(pdf, job)["tails"].items() if v >= 120} - conts
-                last_sec = [k for k in ("b", "s", "n") if any(section_of(x) == k for x in job["stories"])][-1:]
+                last_sec = [k for k in SECTION_KEYS if any(section_of(x) == k for x in job["stories"])][-1:]
                 more -= set(last_sec)
                 if new_pages == pages and not more:
                     break
