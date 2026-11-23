@@ -211,6 +211,8 @@ h2.h-top {{ font-size: {24 if not a3 else 32}pt; line-height: 1.28; }}
 .deck {{ font-size: 11pt; font-weight: 600; color: #333; text-align: left; }}
 .story {{ margin-bottom: 3mm; padding-bottom: 2.5mm; border-bottom: 1px solid #999; }}
 .story.big h2 {{ font-size: 16pt; }}
+.story.cont h2 {{ font-size: 13pt; }}
+.story.cont .kicker::before {{ content: '◂ '; }}
 figure {{ margin: 0 0 2mm; break-inside: avoid; }}
 figure img {{ width: 100%; display: block; aspect-ratio: 3/2; object-fit: cover; }}
 figure.wide img {{ aspect-ratio: 21/9; }}
@@ -330,7 +332,7 @@ def banner_mm(ad: dict, job: dict) -> float:
 
 
 def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dict | None = None,
-               tails: dict | None = None, conts: set | None = None) -> str:
+               tails: dict | None = None, conts: set | None = None, lead_kept: int | None = None) -> str:
     stories = job["stories"]
     ip = job.get("imprint") or {}
     brand = job.get("brand") or {}
@@ -389,8 +391,20 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
         body.append(b)
         n += len(b)
     body = first_paras(lead, body)
+    # मुख्य ख़बर अंदर के पृष्ठ पर दोबारा पूरी (फ़ोटो सहित) नहीं छपती — जो पैराग्राफ़ मुखपृष्ठ पर नहीं आए, सिर्फ़ वे "शेष" बनकर
+    all_paras = [b for b in (lead.get("body") or []) if str(b).strip()]
+    kept = len(body) if lead_kept is None else min(lead_kept, len(body))
+    rest = all_paras[kept:]
+    lead_cont = None
+    if rest:
+        lead_cont = {**lead, "body": rest, "img": None, "highlights": [], "summary": "", "date_short": "", "credit_name": "", "place": "",
+                     "kicker": "मुखपृष्ठ से आगे", "cont": True}
     lp = pages.get(str(lead["id"]))
-    lead_more = f"<p class='more'>पूरी ख़बर: {H(lead.get('short_url') or lead.get('url') or '')}{f' • पृष्ठ {lp} भी देखें' if lp and lp > 1 else ''}</p>"
+    url_txt = H(lead.get('short_url') or lead.get('url') or '')
+    if lead_cont:
+        lead_more = f"<p class='more'>शेष {'पृष्ठ ' + str(lp) if lp and lp > 1 else 'अंदर के पृष्ठ'} पर • पूरी ख़बर: {url_txt}</p>"
+    else:
+        lead_more = f"<p class='more'>पूरी ख़बर: {url_txt}</p>"
     ads = pick_ads(job)
     house = job.get("house_ad")
     front_box = ("<div class='sidead'>" + ad_html(ads["front_box"][0], "box") + "</div>") if ads["front_box"] else (
@@ -417,14 +431,21 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
     prev_key = None
     prev_tail = ""
     for key in SECTION_KEYS:
-        lst = [s for s in stories if section_of(s) == key]
-        if not lst:
+        lst = [s for s in stories if section_of(s) == key and s is not lead]
+        cont_here = lead_cont if lead_cont and section_of(lead) == key else None
+        if not lst and not cont_here:
             continue
         last_key = key
         sec_mark = f"<span class='mk'>QQS{key}QQ</span>"
         lst.sort(key=lambda s: (-(s.get("priority") or 0), 0 if s.get("img") else 1))
-        top, rest = lst[0], lst[1:]
-        inner = story_html(top, "top")
+        if lst:
+            top, rest = lst[0], lst[1:]
+            inner = story_html(top, "top")
+        else:
+            rest = []
+            inner = ""
+        if cont_here:  # मुखपृष्ठ की ख़बर का शेष — खंड में सबसे ऊपर (या मुख्य ख़बर के ठीक बाद)
+            inner += story_html(cont_here, "cont")
         for s in rest:
             sid = str(s["id"])
             if fills and sid in fills:  # पिछली बार यहाँ कॉलम के नीचे जगह छूटी थी — वहीं विज्ञापन
@@ -553,6 +574,7 @@ FIT_FRONT = """
     break;
   }
   f.querySelectorAll('.ix-sec').forEach(h => { const n = h.nextElementSibling; if (!n || !n.classList.contains('ix')) h.remove(); });
+  return f.querySelectorAll('.lead .txt p:not(.more)').length;   // मुखपृष्ठ पर बचे मुख्य ख़बर के पैराग्राफ़ (शेष अंदर)
 }
 """
 
@@ -755,8 +777,9 @@ def render_epaper(job: dict, out_pdf: str, image_paths: dict, logo_path: str | N
             pdf = b""
             ads = pick_ads(job)
             conts: set = set()
-            for rnd in range(5):  # 1: लेआउट; 2: ख़ाली जगह में विज्ञापन + पृष्ठ संख्या; आगे: खंड जोड़ना/पृष्ठ संख्या
-                (t / "index.html").write_text(build_html(job, imgs, pages, total, fills, tails, conts), encoding="utf-8")
+            lead_kept: int | None = None
+            for rnd in range(7):  # 1: लेआउट; 2: ख़ाली जगह में विज्ञापन + पृष्ठ संख्या; आगे: खंड जोड़ना/पृष्ठ संख्या
+                (t / "index.html").write_text(build_html(job, imgs, pages, total, fills, tails, conts, lead_kept), encoding="utf-8")
                 page.goto((t / "index.html").as_uri())
                 page.evaluate("document.fonts.ready")
                 bad = page.evaluate("async () => { await document.fonts.ready; return [...document.fonts].filter(f => f.status === 'error').map(f => f.family) }")
@@ -766,7 +789,15 @@ def render_epaper(job: dict, out_pdf: str, image_paths: dict, logo_path: str | N
                 page.wait_for_load_state("networkidle")
                 page.emulate_media(media="print")
                 page.set_viewport_size({"width": 718 if job.get("page_size", "A4") != "A3" else 1047, "height": 1123})
-                page.evaluate(FIT_FRONT)
+                kept_now = page.evaluate(FIT_FRONT)
+                kept_changed = False
+                if isinstance(kept_now, int) and kept_now != lead_kept and rnd < 5:
+                    # मुखपृष्ठ पर कितने पैराग्राफ़ आए, अब पता है — उसी हिसाब से अंदर का "शेष" बनाकर दोबारा
+                    first = lead_kept is None
+                    lead_kept = kept_now
+                    kept_changed = True
+                    if first:
+                        continue
                 pdf = page.pdf(prefer_css_page_size=True, print_background=True, display_header_footer=True,
                                header_template="<span></span>", footer_template=footer_template(job, fb64, logo_b64),
                                margin={"top": "11mm", "bottom": "14mm", "left": "10mm", "right": "10mm"})
@@ -790,7 +821,7 @@ def render_epaper(job: dict, out_pdf: str, image_paths: dict, logo_path: str | N
                 more = {k for k, v in find_gaps(pdf, job)["tails"].items() if v >= 120} - conts
                 last_sec = [k for k in SECTION_KEYS if any(section_of(x) == k for x in job["stories"])][-1:]
                 more -= set(last_sec)
-                if new_pages == pages and not more:
+                if new_pages == pages and not more and not kept_changed:
                     break
                 conts |= more
                 pages = new_pages
