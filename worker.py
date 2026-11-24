@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -20,8 +21,8 @@ from pathlib import Path
 
 import requests
 
-from render import ensure_fonts, render
-from render_long import render_bulletin, render_join
+from render import ensure_fonts, prepend_intro, render
+from render_long import make_thumbnail, render_bulletin, render_join
 
 ROOT = Path(__file__).resolve().parent
 UA = {"User-Agent": "NewsBot-VideoWorker/1.0"}
@@ -118,6 +119,22 @@ def make_long(inst: dict, job: dict, brand: dict, music: str | None, tmp: str) -
                     media.append({"type": kind, "path": mp})
             st["media"] = media
         secs, chapters = render_bulletin(job, brand, out, music)
+    try:  # YouTube थंबनेल (नए इंस्टॉल में) — पहली ख़बर की पहली फ़ोटो पर बड़े अक्षर
+        photo = None
+        for st in job.get("stories") or []:
+            photo = next((m["path"] for m in st.get("media") or [] if m.get("type") == "image"), None)
+            if photo:
+                break
+        if not photo and job.get("mode") == "join" and job.get("clips"):
+            fr = os.path.join(tmp, f"L{lid}_fr.jpg")
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", "3", "-i", out, "-frames:v", "1", fr], check=True, timeout=60)
+            photo = fr
+        th = os.path.join(tmp, f"L{lid}_thumb.jpg")
+        make_thumbnail(brand, job.get("thumb_text") or job.get("title", ""), photo, job.get("date", ""), th)
+        with open(th, "rb") as f:
+            call(inst, "long_thumb", {"id": str(lid)}, files={"thumb": (f"thumb-{lid}.jpg", f, "image/jpeg")}, timeout=60)
+    except Exception as e:  # noqa: BLE001  (पुराना इंस्टॉल या फ़ोटो नहीं — वीडियो फिर भी जाए)
+        log(f"थंबनेल नहीं बना #{lid}: {e}")
     upload_chunks(inst, lid, out, chapters)
     return secs
 
@@ -254,6 +271,15 @@ def main() -> int:
                             media.append({"type": kind, "path": mp})
                     secs = render(it, brand, out, photo if has_photo else None, audio if has_audio else None, music,
                                   media=media or None)
+                    intro = it.get("intro") or {}
+                    ip = os.path.join(tmp, f"i{vid}.mp4")
+                    if intro.get("url") and download(intro["url"], ip, 25):
+                        try:  # संवाददाता की क्लिप शुरुआत में
+                            out2 = os.path.join(tmp, f"v{vid}_i.mp4")
+                            secs = prepend_intro(ip, out, out2, brand, intro.get("by", ""))
+                            out = out2
+                        except Exception as e:  # noqa: BLE001
+                            log(f"[{name}] #{vid} क्लिप नहीं जुड़ी: {e}")
                     with open(out, "rb") as f:
                         call(inst, "upload", {"id": str(vid)}, files={"video": (f"news-{vid}.mp4", f, "video/mp4")}, timeout=600)
                     made += 1

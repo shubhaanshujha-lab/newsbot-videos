@@ -375,6 +375,63 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
     return video_len
 
 
+def has_audio(path: str) -> bool:
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", path],
+                       capture_output=True, text=True, timeout=60)
+    return bool(r.stdout.strip())
+
+
+def reporter_strip(brand: dict, by: str, path: str) -> None:
+    """संवाददाता क्लिप पर नीचे की पट्टी: "ग्राउंड रिपोर्ट | नाम" """
+    ensure_fonts()
+    im = Image.new("RGBA", (W, 190), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    color = hex_rgb(brand.get("color", ""))
+    f1, f2 = font("bold", 46), font("semi", 40)
+    t1 = "ग्राउंड रिपोर्ट"
+    w1 = int(f1.getlength(t1)) + 56
+    d.rounded_rectangle((40, 20, 40 + w1, 96), 14, fill=color + (255,))
+    d.text((68, 26), t1, font=f1, fill=(255, 255, 255, 255))
+    if by.strip():
+        w2 = min(W - 80, int(f2.getlength(by)) + 56)
+        d.rounded_rectangle((40, 104, 40 + w2, 172), 14, fill=(255, 255, 255, 235))
+        d.text((68, 110), by, font=f2, fill=(20, 20, 20, 255))
+    im.save(path)
+
+
+def prepend_intro(intro_path: str, main_path: str, out_path: str, brand: dict, by: str = "", max_sec: float = 20.0,
+                  crf: int = 23) -> float:
+    """संवाददाता की अपनी क्लिप (अपनी आवाज़ के साथ) Short की शुरुआत में: खड़ी हो तो पूरी स्क्रीन,
+    आड़ी हो तो बीच में और पीछे धुंधली; नीचे नाम की पट्टी (पहले 4 सेकंड)"""
+    ilen = min(max_sec, probe_duration(intro_path) or max_sec)
+    with tempfile.TemporaryDirectory() as tmp:
+        strip = os.path.join(tmp, "strip.png")
+        reporter_strip(brand, by, strip)
+        cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", intro_path, "-i", main_path, "-loop", "1", "-t", f"{ilen:.3f}", "-i", strip]
+        ia = "[0:a]"
+        if not has_audio(intro_path):
+            cmd += ["-f", "lavfi", "-t", f"{ilen:.3f}", "-i", "anullsrc=r=44100:cl=stereo"]
+            ia = "[3:a]"
+        fc = [
+            f"[0:v]trim=0:{ilen:.3f},setpts=PTS-STARTPTS,fps={FPS},split[a][b]",
+            f"[a]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=24:2[bg]",
+            f"[b]scale={W}:{H}:force_original_aspect_ratio=decrease[fg]",
+            "[bg][fg]overlay=(W-w)/2:(H-h)/2[iv0]",
+            f"[2:v]format=rgba,fade=t=in:st=0.3:d=0.4:alpha=1,fade=t=out:st={min(4.0, ilen - 0.5):.2f}:d=0.4:alpha=1[st]",
+            "[iv0][st]overlay=0:H-h-300:shortest=1,setsar=1,format=yuv420p[iv]",
+            f"{ia}atrim=0:{ilen:.3f},asetpts=PTS-STARTPTS,aresample=44100,aformat=channel_layouts=stereo,afade=t=out:st={max(0, ilen - 0.3):.2f}:d=0.3[ia]",
+            f"[1:v]fps={FPS},scale={W}:{H},setsar=1,format=yuv420p[mv]",
+            "[1:a]aresample=44100,aformat=channel_layouts=stereo[ma]",
+            "[iv][ia][mv][ma]concat=n=2:v=1:a=1[v][au]",
+        ]
+        script = os.path.join(tmp, "g.txt")
+        Path(script).write_text(";\n".join(fc), encoding="utf-8")
+        subprocess.run(cmd + ["-filter_complex_script", script, "-map", "[v]", "-map", "[au]", "-r", str(FPS),
+                              "-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p",
+                              "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out_path], check=True, timeout=600)
+    return ilen + (probe_duration(main_path) or 0)
+
+
 if __name__ == "__main__":
     import sys
 

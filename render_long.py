@@ -453,3 +453,64 @@ if __name__ == "__main__":
     else:
         secs, ch = render_bulletin(data["job"], data["brand"], sys.argv[2], data.get("music"))
     print(f"{secs:.1f} सेकंड\n{ch}")
+
+
+def make_thumbnail(brand: dict, text: str, photo: str | None, date: str, out_path: str) -> None:
+    """YouTube थंबनेल 1280×720: पूरी फ़ोटो, नीचे गहरा परदा, बड़े हिंदी अक्षर (2-5 शब्द), चैनल-रंग की पट्टी और लोगो"""
+    ensure_fonts()
+    if brand.get("logo_img") is None and brand.get("logo_path"):
+        try:
+            brand = dict(brand, logo_img=Image.open(brand["logo_path"]))
+        except Exception:  # noqa: BLE001
+            pass
+    TW, TH = 1280, 720
+    color = hex_rgb(brand.get("color", ""))
+    if photo:
+        try:
+            bg = cover(Image.open(photo).convert("RGB"), TW, TH)
+        except Exception:  # noqa: BLE001
+            bg = Image.new("RGB", (TW, TH), (20, 24, 34))
+    else:
+        bg = Image.new("RGB", (TW, TH), (20, 24, 34))
+    im = bg.convert("RGBA")
+    shade = Image.new("RGBA", (TW, TH), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(shade)
+    for y in range(TH // 3, TH):  # नीचे की ओर गहरा
+        a = int(235 * ((y - TH / 3) / (TH * 2 / 3)) ** 1.1)
+        sd.line((0, y, TW, y), fill=(0, 0, 0, a))
+    im.alpha_composite(shade)
+    d = ImageDraw.Draw(im)
+    text = (text or "").strip()
+    size = 118
+    while size > 64:
+        f = font("bold", size)
+        lines = wrap(text, f, TW - 120, 2)
+        if len(lines) <= 2 and all(f.getlength(l) <= TW - 120 for l in lines):
+            break
+        size -= 6
+    f = font("bold", size)
+    lines = wrap(text, f, TW - 120, 2)
+    y = TH - 70 - len(lines) * int(size * 1.22)
+    for i, ln in enumerate(lines):
+        fill = (255, 214, 0, 255) if i == 0 else (255, 255, 255, 255)  # पहली पंक्ति पीली — दूर से दिखे
+        d.text((62, y + 4), ln, font=f, fill=(0, 0, 0, 200))
+        d.text((58, y), ln, font=f, fill=fill)
+        y += int(size * 1.22)
+    d.rectangle((0, 0, TW, 14), fill=color + (255,))
+    tag = brand.get("name", "")
+    if brand.get("logo_img") is not None:
+        lg = brand["logo_img"].convert("RGBA")
+        lg.thumbnail((240, 110))
+        pad = Image.new("RGBA", (lg.width + 28, lg.height + 20), (255, 255, 255, 235))
+        pad.alpha_composite(lg, (14, 10))
+        im.alpha_composite(pad, (30, 34))
+    elif tag:
+        ft = font("bold", 40)
+        d.rounded_rectangle((30, 34, 30 + int(ft.getlength(tag)) + 40, 100), 12, fill=color + (255,))
+        d.text((50, 40), tag, font=ft, fill=(255, 255, 255, 255))
+    if date:
+        fd = font("semi", 34)
+        wdt = int(fd.getlength(date)) + 36
+        d.rounded_rectangle((TW - wdt - 30, 34, TW - 30, 90), 12, fill=(0, 0, 0, 170))
+        d.text((TW - wdt - 12, 40), date, font=fd, fill=(255, 255, 255, 255))
+    im.convert("RGB").save(out_path, "JPEG", quality=90)
