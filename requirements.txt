@@ -4,3 +4,4 @@ playwright==1.49.1
 pypdf==5.1.0
 pypdfium2==4.30.0
 segno==1.6.1
+opencv-python-headless==4.10.0.84

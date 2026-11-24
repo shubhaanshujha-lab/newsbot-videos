@@ -49,7 +49,7 @@ class Look:
 
     def background(self, still: Image.Image | None, card: bool) -> Image.Image:
         if still is not None:
-            bg = cover(still.convert("RGB"), LW, LH).filter(ImageFilter.GaussianBlur(30))
+            bg = cover(still.convert("RGB"), LW, LH, smart=False).filter(ImageFilter.GaussianBlur(30))
             bg = Image.blend(bg, Image.new("RGB", (LW, LH), (8, 10, 16)), 0.66).convert("RGBA")
         else:
             bg = Image.new("RGB", (LW, LH), (14, 17, 26))

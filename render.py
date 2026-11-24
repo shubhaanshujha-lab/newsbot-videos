@@ -81,8 +81,12 @@ def fit_text(text: str, kind: str, start: int, minimum: int, width: int, max_lin
     return f, wrap(text, f, width, max_lines)
 
 
-def cover(img: Image.Image, w: int, h: int) -> Image.Image:
+def cover(img: Image.Image, w: int, h: int, smart: bool = True) -> Image.Image:
+    """भरकर काटना — काफ़ी हिस्सा कटे तो चेहरे बचाकर (सिर न कटे)"""
     r = max(w / img.width, h / img.height)
+    if smart and (img.width * r - w > img.width * r * 0.08 or img.height * r - h > img.height * r * 0.08):
+        from focal import smart_crop
+        return smart_crop(img, w, h)
     img = img.resize((max(w, int(img.width * r + 0.5)), max(h, int(img.height * r + 0.5))), Image.LANCZOS)
     x, y = (img.width - w) // 2, (img.height - h) // 2
     return img.crop((x, y, x + w, y + h))
@@ -126,7 +130,7 @@ class Slides:
 
     def background(self, still: Image.Image | None) -> Image.Image:
         if still is not None:
-            bg = cover(still.convert("RGB"), W, H).filter(ImageFilter.GaussianBlur(28))
+            bg = cover(still.convert("RGB"), W, H, smart=False).filter(ImageFilter.GaussianBlur(28))
             bg = Image.blend(bg, Image.new("RGB", (W, H), (8, 10, 16)), 0.62).convert("RGBA")
         else:
             bg = Image.new("RGB", (W, H), (14, 17, 26))

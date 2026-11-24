@@ -21,6 +21,7 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
+from focal import faces_attr
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent
@@ -117,7 +118,13 @@ def story_html(st: dict, cls: str = "", lead_limit: int = 0) -> str:
     paras = first_paras(st, body)
     fig = ""
     if st.get("img"):
-        fig = (f"<figure class='{'wide' if 'top' in cls else ''}'><img src='{H(st['img'])}'>"
+        r = float(st.get("img_ratio") or 1.5)
+        # फ़ोटो जितनी चौड़ी है उसके क़रीब का खाँचा: बहुत चौड़ी → 21:9, सामान्य → 3:2, खड़ी/चौकोर → 4:3 या 1:1
+        if "top" in cls:
+            asp = "21/9" if r >= 1.9 else ("16/9" if r >= 1.6 else ("3/2" if r >= 1.2 else "4/3"))
+        else:
+            asp = "3/2" if r >= 1.3 else ("4/3" if r >= 1.0 else "1/1")
+        fig = (f"<figure><img src='{H(st['img'])}' style='aspect-ratio:{asp}' data-f='{st.get('img_f', '')}'>"
                f"<figcaption>{H(st.get('caption') or '')}</figcaption></figure>")
     hl = ""
     if "top" in cls and st.get("highlights"):
@@ -487,6 +494,9 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
     sec_names = {**SECTION_NAMES, **(job.get("section_names") or {})}
     for st in stories:
         st["img"] = imgs.get(str(st["id"]))
+        m = (job.get("_imgmeta") or {}).get(str(st["id"])) or {}
+        st["img_f"] = m.get("f", "")
+        st["img_ratio"] = m.get("ratio", 1.5)
         # स्थान: बॉट से (ज़िला / ख़बर का प्रकार); पुराने बॉट से न आए तो ज़िला या खंड का नाम
         st["place"] = (st.get("place") or st.get("district") or
                        ("राष्ट्रीय" if section_of(st) == "n" else sec_names.get(section_of(st), ""))).strip()
@@ -531,7 +541,9 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
             p = pages.get(str(s["id"]))
             hl = s['headline'] if len(s['headline']) <= 58 else s['headline'][:56].rsplit(' ', 1)[0] + '…'
             idx += f"<div class='ix'><span>{H(hl)}</span><span class='pg'>{'पृ. ' + str(p) if p else ''}</span></div>"
-    lead_fig = f"<figure><img src='{H(lead['img'])}'><figcaption>{H(lead['caption'])}</figcaption></figure>" if lead.get("img") else ""
+    lr = float(lead.get("img_ratio") or 1.5)
+    lead_style = "object-fit:contain;background:var(--soft)" if lr < 0.9 else ""  # बहुत खड़ी फ़ोटो: पूरी दिखे
+    lead_fig = f"<figure><img src='{H(lead['img'])}' style='{lead_style}' data-f='{'' if lr < 0.9 else lead.get('img_f', '')}'><figcaption>{H(lead['caption'])}</figcaption></figure>" if lead.get("img") else ""
     body, n = [], 0
     for b in lead.get("body") or []:
         if n > 4000 and body:
@@ -709,6 +721,35 @@ def footer_template(job: dict, font_b64: str, logo_b64: str = "") -> str:
 
 # मुखपृष्ठ एक ही पृष्ठ में आए: जगह कम हो तो पहले "संक्षेप में" की आख़िरी ख़बर, फिर मुख्य ख़बर का आख़िरी
 # पैराग्राफ़, फिर "इस अंक में" की आख़िरी पंक्ति हटाते जाएँ (बीच से कटा वाक्य कभी नहीं)
+# हर फ़ोटो: खाँचे के असली आकार के हिसाब से वह हिस्सा दिखाएँ जिसमें ज़्यादा चेहरे सिर समेत पूरे आएँ (focal.best_offset जैसा)
+SMART_CROP = """
+() => {
+  for (const img of document.querySelectorAll('img[data-f]')) {
+    const iw = img.naturalWidth, ih = img.naturalHeight, bw = img.clientWidth, bh = img.clientHeight;
+    if (!iw || !ih || !bw || !bh) continue;
+    const r = Math.max(bw / iw, bh / ih), sw = iw * r, sh = ih * r, ox = Math.max(0, sw - bw), oy = Math.max(0, sh - bh);
+    if (ox < 2 && oy < 2) continue;
+    const F = (img.dataset.f || '').split(';').filter(Boolean).map(s => s.split(',').map(Number));
+    let best = [ox / 2, oy * 0.30];
+    if (F.length) {
+      const B = F.map(([x, y, w, h, s]) => [(x - w * .15) * sw, (y - h * .6) * sh, (x + w * 1.15) * sw, (y + h * 1.15) * sh, w * h * s]);
+      const big = Math.max(...B.map(b => b[4])), wt = B.reduce((a, b) => a + b[4], 0);
+      const cx = B.reduce((a, b) => a + (b[0] + b[2]) / 2 * b[4], 0) / wt, cy = B.reduce((a, b) => a + (b[1] + b[3]) / 2 * b[4], 0) / wt;
+      let bs = -1, bd = -Infinity;
+      for (let i = 0; i <= (ox ? 40 : 0); i++) for (let j = 0; j <= (oy ? 40 : 0); j++) {
+        const dx = ox * i / 40, dy = oy * j / 40;
+        let sc = 0;
+        for (const [x0, y0, x1, y1, a] of B) if (x0 >= dx - 1 && x1 <= dx + bw + 1 && y0 >= dy - 1 && y1 <= dy + bh + 1) sc += a >= big * .3 ? a / big : a / big * .3;
+        const d = -Math.abs(dx + bw / 2 - cx) - Math.abs(dy + bh / 2 - cy);
+        if (sc > bs || (sc === bs && d > bd)) { bs = sc; bd = d; best = [dx, dy]; }
+      }
+      if (bs === 0) { const b = B.reduce((m, b) => b[4] > m[4] ? b : m); best = [Math.min(Math.max(0, (b[0] + b[2]) / 2 - bw / 2), ox), Math.min(Math.max(0, b[1] - bh * .1), oy)]; }
+    }
+    img.style.objectPosition = (ox ? best[0] / ox * 100 : 50).toFixed(1) + '% ' + (oy ? best[1] / oy * 100 : 50).toFixed(1) + '%';
+  }
+}
+"""
+
 FIT_FRONT = """
 () => {
   const f = document.querySelector('.front'); if (!f) return;
@@ -893,10 +934,17 @@ def render_epaper(job: dict, out_pdf: str, image_paths: dict, logo_path: str | N
         for f in EP_FONTS:
             (t / "fonts" / f).write_bytes((FONT_DIR / f).read_bytes())
         imgs = {}
+        meta = {}
         for sid, p in drop_shared_images(image_paths).items():
             name = prep_image(p, t / f"img{sid}.jpg")
             if name:
                 imgs[sid] = name
+                try:  # चेहरे कहाँ हैं — काटते समय सिर न कटे; फ़ोटो का अनुपात — लंबी फ़ोटो को चौड़ा न काटें
+                    with Image.open(t / name) as im_:
+                        meta[sid] = {"f": faces_attr(str(t / name)), "ratio": im_.width / max(1, im_.height)}
+                except Exception:  # noqa: BLE001
+                    meta[sid] = {"f": "", "ratio": 1.5}
+        job["_imgmeta"] = meta
         for k, ad in enumerate(job.get("ads") or []):
             name = prep_image(ad.get("path", ""), t / f"ad{k}.jpg", 1600) if ad.get("path") else None
             ad["file"] = name
@@ -953,6 +1001,7 @@ def render_epaper(job: dict, out_pdf: str, image_paths: dict, logo_path: str | N
                 page.emulate_media(media="print")
                 page.set_viewport_size({"width": 718 if job.get("page_size", "A4") != "A3" else 1047, "height": 1123})
                 kept_now = page.evaluate(FIT_FRONT)
+                page.evaluate(SMART_CROP)
                 kept_changed = False
                 if isinstance(kept_now, int) and kept_now != lead_kept and rnd < 5:
                     # मुखपृष्ठ पर कितने पैराग्राफ़ आए, अब पता है — उसी हिसाब से अंदर का "शेष" बनाकर दोबारा
