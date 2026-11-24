@@ -238,6 +238,33 @@ figcaption {{ font-size: 7.6pt; color: #444; margin-top: .6mm; font-style: itali
 .ad.house.compact .h3 {{ font-size: 8.5pt; }}
 .ad.house {{ display: flex; flex-direction: column; justify-content: center; overflow: hidden; }}
 .tailrow {{ column-span: all; display: grid; gap: 4mm; margin-top: 3mm; break-inside: avoid; }}
+/* संपादकीय भराव */
+.fx {{ break-inside: avoid; overflow: hidden; margin: 0 0 3mm; padding: 2mm 2.5mm; border-top: 2.5px solid var(--brand); border-bottom: 1px solid #999;
+       background: var(--soft); display: flex; flex-direction: column; justify-content: center; font-size: 9pt; line-height: 1.45; }}
+.fx .fx-h {{ font-weight: 800; color: var(--brand); font-size: 8.5pt; letter-spacing: .3pt; margin-bottom: 1mm; }}
+.fx-saying {{ text-align: center; background: #fff; }}
+.fx-saying .fx-q {{ font-family: 'NBMast', 'NBBody'; font-size: 12pt; line-height: 1.4; color: #222; }}
+.fx-saying .fx-m {{ font-size: 8.6pt; color: #444; margin-top: 1mm; }}
+.fx .fx-src {{ font-size: 8pt; color: #555; margin-top: 1mm; font-weight: 600; }}
+.fx-pull {{ background: #fff; border-left: 0; }}
+.fx-pull .fx-q {{ font-size: 11.5pt; font-weight: 700; line-height: 1.4; }}
+.fx-pull .fx-q::before {{ content: '“'; color: var(--brand); font-size: 20pt; line-height: 0; vertical-align: -6pt; margin-right: 1mm; }}
+.fx-promo {{ flex-direction: row; align-items: center; gap: 2.5mm; }}
+.fx-promo .qr {{ flex: none; background: #fff; }}
+.fx-promo .fx-t {{ font-family: 'NBMast', 'NBBody'; font-size: 12pt; color: var(--brand); line-height: 1.25; }}
+.fx-promo .fx-s {{ font-size: 8.6pt; color: #333; }}
+.fx-promo .fx-u {{ font-size: 8.2pt; font-weight: 700; word-break: break-all; margin-top: .5mm; }}
+.fx-help table {{ width: 100%; border-collapse: collapse; font-size: 8.8pt; }}
+.fx-help td {{ padding: .6mm 0; border-bottom: 1px dotted #aaa; }}
+.fx-help td:first-child {{ font-weight: 800; color: var(--brand); width: 13mm; font-size: 10pt; }}
+.fx-cyber ul {{ margin: 0; padding-left: 4mm; font-size: 8.6pt; }}
+.fx-cyber li {{ margin-bottom: .6mm; }}
+.fx-orn {{ break-inside: avoid; display: flex; align-items: center; justify-content: center; margin: 0 0 2mm; }}
+.fx-orn span {{ color: var(--brand); font-size: 9pt; display: flex; align-items: center; gap: 3mm; width: 100%; }}
+.fx-orn span::before, .fx-orn span::after {{ content: ''; flex: 1; border-top: 1px solid #999; }}
+.lhl {{ break-inside: avoid; border-top: 2px solid var(--brand); background: var(--soft); padding: 1.5mm 2.5mm; margin-top: 2mm; font-size: 9.6pt; }}
+.lhl b {{ color: var(--brand); font-size: 9pt; }}
+.lhl ul {{ margin: .5mm 0 0; padding-left: 4.5mm; }}
 .tailrow .ad {{ margin: 0; }}
 .tailrow .ad img {{ width: 100%; }}
 .sidead {{ margin-top: 3mm; }}
@@ -291,6 +318,127 @@ def house_html(house: dict, kind: str = "box", compact: bool = False) -> str:
     return (f"<div class='ad house {kind}'><span class='adl'>विज्ञापन</span><div class='hb'><div class='h1'>विज्ञापन हेतु संपर्क करें</div>"
             f"<div class='h2'>{H(house.get('text') or 'अपने व्यवसाय का विज्ञापन यहाँ दें')}</div>"
             f"<div class='h3'>{H(contact)}</div></div></div>")
+
+
+# ── संपादकीय भराव: कॉलम के नीचे छूटी जगह में (विज्ञापन न हो तो) ──
+# सूक्तियाँ: सिर्फ़ प्राचीन/सार्वजनिक (कबीर, रहीम, तुलसी, संस्कृत ग्रंथ) — स्रोत के साथ
+SAYINGS = [
+    ("सत्यमेव जयते नानृतम्।", "सत्य की ही विजय होती है, असत्य की नहीं।", "मुण्डकोपनिषद्"),
+    ("उद्यमेन हि सिध्यन्ति कार्याणि न मनोरथैः।", "काम परिश्रम से पूरे होते हैं, केवल इच्छा करने से नहीं।", "हितोपदेश"),
+    ("विद्या ददाति विनयम्।", "विद्या मनुष्य को विनम्र बनाती है।", "हितोपदेश"),
+    ("वसुधैव कुटुम्बकम्।", "सारी पृथ्वी ही एक परिवार है।", "महोपनिषद्"),
+    ("धीरे-धीरे रे मना, धीरे सब कुछ होय। माली सींचे सौ घड़ा, ऋतु आए फल होय॥", "धैर्य रखें — हर काम अपने समय पर ही फल देता है।", "कबीर"),
+    ("ऐसी वाणी बोलिए, मन का आपा खोय। औरन को शीतल करै, आपहुँ शीतल होय॥", "अहंकार छोड़कर मीठा बोलें — दूसरों को भी सुख, अपने को भी।", "कबीर"),
+    ("काल करे सो आज कर, आज करे सो अब। पल में परलय होएगी, बहुरि करेगा कब॥", "काम को टालें नहीं — समय का कोई भरोसा नहीं।", "कबीर"),
+    ("बड़ा हुआ तो क्या हुआ, जैसे पेड़ खजूर। पंथी को छाया नहीं, फल लागे अति दूर॥", "बड़ा होना तभी सार्थक है जब दूसरों के काम आएँ।", "कबीर"),
+    ("रहिमन धागा प्रेम का, मत तोड़ो चटकाय। टूटे से फिर ना मिले, मिले गाँठ परि जाय॥", "रिश्ते सहेजकर रखें — टूटकर जुड़ें तो गाँठ रह जाती है।", "रहीम"),
+    ("रहिमन देखि बड़ेन को, लघु न दीजिए डारि। जहाँ काम आवे सुई, कहा करे तरवारि॥", "छोटी चीज़ या छोटे व्यक्ति को कम न आँकें।", "रहीम"),
+    ("परहित सरिस धरम नहिं भाई। पर पीड़ा सम नहिं अधमाई॥", "दूसरों की भलाई से बड़ा धर्म नहीं, किसी को दुख देने से बड़ा पाप नहीं।", "तुलसीदास, रामचरितमानस"),
+    ("अहिंसा परमो धर्मः।", "अहिंसा ही सबसे बड़ा धर्म है।", "महाभारत"),
+]
+HELPLINES = [("112", "आपात सहायता — पुलिस, दमकल, एम्बुलेंस"), ("108", "एम्बुलेंस"), ("1098", "चाइल्डलाइन (बच्चों की सहायता)"),
+             ("181", "महिला हेल्पलाइन"), ("1930", "साइबर ठगी की शिकायत"), ("14567", "एल्डर लाइन (बुज़ुर्गों के लिए)")]
+CYBER_TIPS = ["OTP, PIN या पासवर्ड किसी को न बताएँ — बैंक कभी नहीं पूछता।", "अनजान लिंक, APK फ़ाइल या QR कोड से भुगतान न करें।",
+              "इनाम, लॉटरी या \"डिजिटल अरेस्ट\" वाले फ़ोन पर भरोसा न करें।", "ठगी हो तो तुरंत 1930 पर फ़ोन करें या cybercrime.gov.in पर शिकायत करें।"]
+
+
+def qr_img(url: str, mm: float = 20) -> str:
+    """QR कोड (segno, बिना इंटरनेट) — न बने तो ख़ाली"""
+    try:
+        import segno
+        return f"<img class='qr' style='width:{mm:.0f}mm;height:{mm:.0f}mm' src='{segno.make(url, error='m').svg_data_uri(scale=4, border=1, dark='#111')}'>"
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+class Fillers:
+    """कॉलम/खंड के अंत की ख़ाली जगह के लिए बारी-बारी: अपनी सेवाएँ (QR), सूक्ति, इस अंक से, हेल्पलाइन, साइबर सावधानी"""
+    ORDER = ["promo", "saying", "pull", "help", "promo", "cyber", "saying", "pull"]
+    MIN = {"promo": 30, "saying": 24, "pull": 28, "help": 46, "cyber": 50}
+
+    def __init__(self, job: dict, pages: dict, lead_id=None):
+        f = job.get("fillers") or {}
+        self.on = bool(f.get("on"))
+        self.promos = [p for p in (f.get("promos") or []) if p.get("url")]
+        self.pages = pages
+        self.k = self.pi = self.si = self.qi = 0
+        self.used_pull: set = set()
+        self.pullable = [st for st in job.get("stories", []) if st.get("highlights") and st.get("id") != lead_id]
+        self.sec_names = job.get("section_names") or {}
+        self.seed = sum(map(ord, str(job.get("date", "")) + str(job.get("name", ""))))  # हर अंक में अलग सूक्ति, हर दौर में वही
+
+    def _box(self, cls: str, inner: str, h: float) -> str:
+        return f"<div class='fx {cls}' style='height:{h:.1f}mm'>{inner}</div>"
+
+    def make(self, kind: str, h: float, sec: str | None = None, avoid=None) -> str:
+        if kind == "promo" and self.promos:
+            p = self.promos[self.pi % len(self.promos)]
+            self.pi += 1
+            qr = qr_img(p["url"], min(22, max(14, h - 12))) if h >= 30 else ""
+            short = re.sub(r"^https?://(www\\.)?", "", p["url"]).rstrip("/")
+            return self._box("fx-promo", f"{qr}<div><div class='fx-t'>{H(p.get('title', ''))}</div><div class='fx-s'>{H(p.get('text', ''))}</div>"
+                             f"<div class='fx-u'>{H(short)}</div></div>", h)
+        if kind == "saying":
+            t, m, src = SAYINGS[(self.si + self.seed) % len(SAYINGS)]
+            self.si += 1
+            return self._box("fx-saying", f"<div class='fx-h'>सुविचार</div><div class='fx-q'>“{H(t)}”</div>"
+                             + (f"<div class='fx-m'>{H(m)}</div>" if h >= 34 else "") + f"<div class='fx-src'>— {H(src)}</div>", h)
+        if kind == "pull":
+            for st in self.pullable:
+                if st["id"] in self.used_pull or st["id"] == avoid or (sec and section_of(st) == sec and len(self.pullable) > 3):
+                    continue
+                pg = self.pages.get(str(st["id"]))
+                if not pg:
+                    continue
+                self.used_pull.add(st["id"])
+                return self._box("fx-pull", f"<div class='fx-h'>इस अंक से</div><div class='fx-q'>{H(st['highlights'][0])}</div>"
+                                 f"<div class='fx-src'>{H(st['headline'][:60])}{'…' if len(st['headline']) > 60 else ''} — पृष्ठ {pg}</div>", h)
+            return ""
+        if kind == "help":
+            rows = "".join(f"<tr><td>{n}</td><td>{H(t)}</td></tr>" for n, t in HELPLINES[: max(3, min(6, int((h - 12) // 6)))])
+            return self._box("fx-help", f"<div class='fx-h'>ज़रूरी हेल्पलाइन</div><table>{rows}</table>", h)
+        if kind == "cyber":
+            tips = "".join(f"<li>{H(x)}</li>" for x in CYBER_TIPS[: max(2, min(4, int((h - 12) // 9)))])
+            return self._box("fx-cyber", f"<div class='fx-h'>साइबर ठगी से सावधान</div><ul>{tips}</ul>", h)
+        return ""
+
+    def html(self, mm: float, sec: str | None = None, avoid=None) -> str:
+        """इतनी (मिमी) जगह के लिए भराव; बड़ी जगह में दो डिब्बे"""
+        if not self.on:
+            return ""
+        room = mm - 5
+        if room < 18:
+            return f"<div class='fx-orn' style='height:{max(6.0, room):.1f}mm'><span>✦</span></div>" if room >= 6 else ""
+        out, guard = "", 0
+        while room >= 18 and guard < 12:
+            guard += 1
+            kind = self.ORDER[self.k % len(self.ORDER)]
+            self.k += 1
+            if self.MIN[kind] > room:
+                continue
+            h = min(room if room < 2 * self.MIN[kind] + 4 else min(room, 75), 85)
+            box = self.make(kind, h, sec, avoid)
+            if box:
+                out += box
+                room -= h + 3
+        if not out:
+            out = f"<div class='fx-orn' style='height:{max(6.0, min(room, 20)):.1f}mm'><span>✦</span></div>"
+        return out
+
+    def row(self, mm: float, ncol: int, extra: list | None = None) -> str:
+        """खंड के अंत की पूरी चौड़ाई: ncol डिब्बे बराबर ऊँचाई के (extra = पहले से बने डिब्बे, जैसे "विज्ञापन दें")"""
+        if not self.on:
+            return ""
+        h = min(mm - 8, 80)
+        cells = list(extra or [])
+        for kind in ["promo", "help", "saying", "cyber", "pull", "promo"]:
+            if len(cells) >= ncol:
+                break
+            if self.MIN[kind] <= h and (b := self.make(kind, h)):
+                cells.insert(len(cells) - len(extra or []), b)  # "विज्ञापन दें" आख़िर में
+        if not cells:
+            return ""
+        return f"<div class='tailrow' style='grid-template-columns:repeat({len(cells)},1fr)'>{''.join(cells)}</div>"
 
 
 def pick_ads(job: dict) -> dict:
@@ -405,6 +553,9 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
         lead_more = f"<p class='more'>शेष {'पृष्ठ ' + str(lp) if lp and lp > 1 else 'अंदर के पृष्ठ'} पर • पूरी ख़बर: {url_txt}</p>"
     else:
         lead_more = f"<p class='more'>पूरी ख़बर: {url_txt}</p>"
+    lead_hl = ("<div class='lhl'><b>मुख्य बातें</b><ul>" + "".join(f"<li>{H(x)}</li>" for x in (lead.get("highlights") or [])[:3]) + "</ul></div>"
+               if (job.get("fillers") or {}).get("on") and lead.get("highlights") else "")
+    fx = Fillers(job, pages, lead["id"])
     ads = pick_ads(job)
     house = job.get("house_ad")
     front_box = ("<div class='sidead'>" + ad_html(ads["front_box"][0], "box") + "</div>") if ads["front_box"] else (
@@ -415,7 +566,7 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
  <div class='grid'>
   <div class='lead'><span class='mk'>QQL{lead['id']}QQ</span>
     <h1>{H(lead['headline'])}</h1><p class='deck'>{H(lead.get('summary') or '')}</p>{lead_fig}
-    <div class='txt'>{''.join(body)}{lead_more}</div>
+    <div class='txt'>{''.join(body)}{lead_more}{lead_hl}</div>
   </div>
   <div class='side'><h3>इस अंक में</h3>{idx}{front_box}</div>
  </div>
@@ -448,8 +599,9 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
             inner += story_html(cont_here, "cont")
         for s in rest:
             sid = str(s["id"])
-            if fills and sid in fills:  # पिछली बार यहाँ कॉलम के नीचे जगह छूटी थी — वहीं विज्ञापन
-                inner += fill_html(fills[sid].get("ad"), house, fills[sid]["mm"])
+            if fills and sid in fills:  # पिछली बार यहाँ कॉलम के नीचे जगह छूटी थी — वहीं विज्ञापन या संपादकीय भराव
+                fl = fills[sid]
+                inner += fx.html(fl["mm"], key, s["id"]) if fl.get("ed") else fill_html(fl.get("ad"), house, fl["mm"])
             inner += story_html(s, "big" if (s.get("priority") or 0) >= 10 else "")
         # पिछले खंड के आख़िरी पृष्ठ पर आधे से ज़्यादा जगह बची थी → यह खंड वहीं से शुरू (नया पृष्ठ नहीं)
         cont = prev_key is not None and (conts or set()) and prev_key in (conts or set())
@@ -470,7 +622,16 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
                 else:  # अंत में जगह नहीं: मुख्य ख़बर के बाद (अकेला बैनर नए पृष्ठ पर न जाए)
                     cut = inner.find("</article>") + len("</article>")
                     inner = inner[:cut] + ad_html(ban, "banner") + inner[cut:]
-            if left >= 35 and (unused or ads["boxes"] or house):
+            if left >= 35 and fx.on and not (unused or ads["boxes"]):  # विज्ञापन नहीं: संपादकीय डिब्बों की पंक्ति (+ "विज्ञापन दें" एक डिब्बा)
+                ncol = 4 if str(job.get("page_size")).upper() == "A3" else 3
+                hh = min(left - 8, 80)
+                extra = [house_html(house, compact=hh < 38).replace("<div class='ad house box", f"<div style='height:{hh:.1f}mm;margin:0' class='ad house box", 1)] if house else []
+                prev_tail = fx.row(left, ncol, extra)
+                inner += "<!--TAIL-->" if prev_tail else ""
+            elif 14 <= left < 35 and fx.on and not unused and not house:
+                prev_tail = f"<div class='fx-orn' style='column-span:all;height:{min(left - 6, 12):.1f}mm'><span>✦</span></div>"
+                inner += "<!--TAIL-->"
+            elif left >= 35 and (unused or ads["boxes"] or house):
                 pool = unused or ads["boxes"]
                 # अगला खंड इसी पृष्ठ पर आ गया तो यह भराव नहीं लगेगा (ऊपर <!--TAIL--> हटता है)
                 prev_tail = tail_row(pool, house, left, 4 if str(job.get("page_size")).upper() == "A3" else 3)
@@ -556,6 +717,8 @@ FIT_FRONT = """
     const L = f.querySelector('.lead'), T = f.querySelector('.lead .txt'), S = f.querySelector('.side');
     const leadOver = over(L) || over(T), sideOver = over(S), anyOver = leadOver || sideOver || over(f);
     if (!anyOver) break;
+    const lh = f.querySelector('.lead .lhl');
+    if (leadOver && lh) { lh.remove(); continue; }                             // पहले "मुख्य बातें" का डिब्बा
     const b = f.querySelectorAll('.briefs article');
     const ps = f.querySelectorAll('.lead .txt p:not(.more)');
     const img = f.querySelector('.lead figure img');
@@ -804,17 +967,22 @@ def render_epaper(job: dict, out_pdf: str, image_paths: dict, logo_path: str | N
                 new_pages, total = find_pages(pdf)
                 if fills is None:
                     fills = {}
-                    found = find_gaps(pdf, job)
+                    fon = bool((job.get("fillers") or {}).get("on"))
+                    found = find_gaps(pdf, job, 12 if fon else 24)
                     tails = found["tails"]
                     print(f"  ई-पेपर: {len(found['gaps'])} कॉलमों में ख़ाली जगह मिली "
                           f"({', '.join(str(g['mm']) for g in found['gaps'][:12])} मिमी); खंड-अंत की जगह: {tails}; "
                           f"विज्ञापन: {len(ads['boxes'])} बॉक्स, {len(ads['banners'])} बैनर, अपना: {'हाँ' if job.get('house_ad') else 'नहीं'}", flush=True)
-                    if ads["boxes"] or job.get("house_ad"):
-                        k = 0
-                        for g in found["gaps"]:
-                            ad = ads["boxes"][k % len(ads["boxes"])] if ads["boxes"] else None
-                            fills[g["before"]] = {"mm": g["mm"], "ad": ad}
+                    k, house_left = 0, 2  # "विज्ञापन दें" बार-बार न दिखे — बाकी जगह संपादकीय भराव
+                    for g in found["gaps"]:
+                        if g["mm"] >= 24 and ads["boxes"]:
+                            fills[g["before"]] = {"mm": g["mm"], "ad": ads["boxes"][k % len(ads["boxes"])]}
                             k += 1
+                        elif g["mm"] >= 24 and job.get("house_ad") and (house_left > 0 or not fon):
+                            fills[g["before"]] = {"mm": g["mm"], "ad": None}
+                            house_left -= 1
+                        elif fon:
+                            fills[g["before"]] = {"mm": g["mm"], "ed": True}
                     pages = new_pages
                     continue
                 # जिस खंड के आख़िरी पृष्ठ पर आधे से ज़्यादा जगह बची, अगला खंड वहीं से
