@@ -132,7 +132,12 @@ def story_html(st: dict, cls: str = "", lead_limit: int = 0) -> str:
     tail = (f"<p class='more'>पूरी ख़बर: {H(st.get('short_url') or st.get('url') or '')}</p>"
             if (more or "brief" in cls) and (st.get("short_url") or st.get("url")) else "")
     mk = f"<span class='mk'>QQ{st['id']}QQ</span>"
-    kicker = f"<div class='kicker'>{H(st['kicker'])}</div>" if st.get("kicker") else ""
+    # ऊपर की छोटी लाल पंक्ति: जगह • विषय — पाठक पहली नज़र में जाने कि ख़बर कहाँ/किस बारे में है
+    kick = st.get("kicker") or " • ".join(x for x in [st.get("place") or st.get("district") or "", st.get("topic") or ""] if x and x not in ("राष्ट्रीय", "प्रदेश"))
+    kicker = f"<div class='kicker'>{H(kick)}</div>" if kick else ""
+    # फ़ोटो नहीं, पर बड़ी ख़बर: एक "मुख्य बात" बड़े अक्षरों में — आँख को रुकने की जगह
+    if not st.get("img") and "big" in cls and st.get("highlights") and len(paras) >= 3:
+        paras = paras[:2] + [f"<blockquote class='pq'>{H(st['highlights'][0])}</blockquote>"] + paras[2:]
     if "top" in cls:  # खंड की मुख्य ख़बर: शीर्षक और फ़ोटो पूरी चौड़ाई में, पाठ कॉलमों में
         return (f"<div class='span'>{mk}{kicker}<h2 class='h-top'>{H(st['headline'])}</h2>"
                 f"<p class='deck'>{H(st.get('summary') or '')}</p>{fig}</div>"
@@ -209,7 +214,7 @@ p {{ margin: 0 0 .45em; padding-top: .06em; text-align: justify; }}
 .sechead {{ column-span: all; display: flex; align-items: flex-end; justify-content: space-between; border-bottom: 3px solid var(--brand); margin-bottom: 3mm; padding-bottom: 1mm; }}
 .sechead .t {{ font-family: 'NBMast', 'NBBody'; font-size: 26pt; color: var(--brand); line-height: 1; }}
 .sechead .d {{ font-size: 8.6pt; font-weight: 600; color: #333; }}
-.span {{ column-span: all; margin-bottom: 2mm; }}
+.span {{ column-span: all; margin-bottom: 2mm; break-inside: avoid; }}
 .kicker {{ font-size: 8.4pt; font-weight: 700; color: var(--brand); text-transform: none; margin-bottom: .5mm; }}
 h2 {{ font-size: 13.5pt; line-height: 1.32; padding-top: .28em; font-weight: 800; margin: 0 0 1mm; font-stretch: 88%; break-after: avoid; break-inside: avoid; }}
 .head {{ break-inside: avoid; break-after: avoid; }}
@@ -227,6 +232,16 @@ figcaption {{ font-size: 7.6pt; color: #444; margin-top: .6mm; font-style: itali
 .hl {{ background: var(--soft); border-left: 3px solid var(--brand); margin: 0 0 2mm; padding: 1.5mm 2mm 1.5mm 5mm; font-size: 9.6pt; font-weight: 600; }}
 .hl li {{ margin-bottom: .6mm; }}
 .more {{ font-size: 8pt; color: #444; text-align: left; word-break: break-all; }}
+/* ── संक्षेप में (खंड के अंदर) ── */
+.sbriefs {{ break-inside: auto; border-top: 3px double var(--brand); background: var(--soft); padding: 1.5mm 2.5mm 1mm; margin: 0 0 3mm; }}
+.sbh {{ font-family: 'NBMast', 'NBBody'; color: var(--brand); font-size: 13pt; margin-bottom: 1mm; break-after: avoid; }}
+.bf {{ break-inside: avoid; padding: 1.2mm 0 1.6mm; border-bottom: 1px dotted #999; }}
+.bf:last-child {{ border-bottom: 0; }}
+.bf h4 {{ font-size: 11pt; line-height: 1.3; margin: 0 0 .6mm; font-weight: 800; }}
+.bf p {{ font-size: 9.4pt; line-height: 1.45; margin: 0; text-align: left; }}
+.bf .more {{ font-size: 7.4pt; margin-top: .4mm; }}
+/* बड़ी ख़बर में "मुख्य बात" */
+.pq {{ break-inside: avoid; margin: 2mm 0 2.5mm; padding: 2mm 0 2mm 3mm; border-left: 4px solid var(--brand); font-family: 'NBMast', 'NBBody'; font-size: 13pt; line-height: 1.35; color: #222; }}
 
 /* ── विज्ञापन ── */
 .ad {{ position: relative; break-inside: avoid; border: 1px solid #888; padding: 1.2mm; margin: 0 0 3mm; background: #fff; }}
@@ -266,6 +281,17 @@ figcaption {{ font-size: 7.6pt; color: #444; margin-top: .6mm; font-style: itali
 .fx-help td:first-child {{ font-weight: 800; color: var(--brand); width: 13mm; font-size: 10pt; }}
 .fx-cyber ul {{ margin: 0; padding-left: 4mm; font-size: 8.6pt; }}
 .fx-cyber li {{ margin-bottom: .6mm; }}
+.connect {{ column-span: all; break-inside: avoid; border-top: 3px solid var(--brand); border-bottom: 1px solid #999; background: var(--soft); padding: 2mm 3mm; margin: 3mm 0; display: flex; flex-direction: column; justify-content: center; }}
+.connect .cnh {{ font-family: 'NBMast', 'NBBody'; font-size: 14pt; color: var(--brand); margin-bottom: 1.5mm; }}
+.connect .cnr {{ display: grid; gap: 4mm; }}
+.connect .cn {{ display: flex; gap: 2mm; align-items: center; font-size: 8.4pt; }}
+.connect .cn .qr {{ flex: none; background: #fff; }}
+.connect .fx-t {{ font-weight: 800; font-size: 10pt; color: #222; }}
+.connect .fx-u {{ font-weight: 700; word-break: break-all; }}
+.fx-index {{ column-span: all; justify-content: flex-start; background: #fff; }}
+.fx-index ul {{ margin: 0; padding: 0; list-style: none; column-gap: 6mm; column-rule: 1px solid #ccc; }}
+.fx-index li {{ display: flex; justify-content: space-between; gap: 3mm; font-size: 9.4pt; padding: .9mm 0; border-bottom: 1px dotted #aaa; break-inside: avoid; }}
+.fx-index li b {{ color: var(--brand); white-space: nowrap; }}
 .fx-orn {{ break-inside: avoid; display: flex; align-items: center; justify-content: center; margin: 0 0 2mm; }}
 .fx-orn span {{ color: var(--brand); font-size: 9pt; display: flex; align-items: center; gap: 3mm; width: 100%; }}
 .fx-orn span::before, .fx-orn span::after {{ content: ''; flex: 1; border-top: 1px solid #999; }}
@@ -370,6 +396,8 @@ class Fillers:
         self.pages = pages
         self.k = self.pi = self.si = self.qi = 0
         self.used_pull: set = set()
+        self.once: set = set()
+        self.all_st = sorted([st for st in job.get("stories", []) if st.get("id") != lead_id], key=lambda st: -(st.get("priority") or 0))
         self.pullable = [st for st in job.get("stories", []) if st.get("highlights") and st.get("id") != lead_id]
         self.sec_names = job.get("section_names") or {}
         self.seed = sum(map(ord, str(job.get("date", "")) + str(job.get("name", ""))))  # हर अंक में अलग सूक्ति, हर दौर में वही
@@ -378,11 +406,11 @@ class Fillers:
         return f"<div class='fx {cls}' style='height:{h:.1f}mm'>{inner}</div>"
 
     def make(self, kind: str, h: float, sec: str | None = None, avoid=None) -> str:
-        if kind == "promo" and self.promos:
-            p = self.promos[self.pi % len(self.promos)]
+        if kind == "promo" and self.promos and self.pi < len(self.promos):  # हर QR अंक में एक ही बार
+            p = self.promos[self.pi]
             self.pi += 1
             qr = qr_img(p["url"], min(22, max(14, h - 12))) if h >= 30 else ""
-            short = re.sub(r"^https?://(www\\.)?", "", p["url"]).rstrip("/")
+            short = re.sub(r"^https?://(www\.)?", "", p["url"]).rstrip("/")
             return self._box("fx-promo", f"{qr}<div><div class='fx-t'>{H(p.get('title', ''))}</div><div class='fx-s'>{H(p.get('text', ''))}</div>"
                              f"<div class='fx-u'>{H(short)}</div></div>", h)
         if kind == "saying":
@@ -432,16 +460,78 @@ class Fillers:
             out = f"<div class='fx-orn' style='height:{max(6.0, min(room, 20)):.1f}mm'><span>✦</span></div>"
         return out
 
-    def row(self, mm: float, ncol: int, extra: list | None = None) -> str:
+    def rows(self, mm: float, ncol: int, extra: list | None = None) -> str:
+        """खंड के अंत की बची पूरी जगह — अख़बार जैसे अलग-अलग मॉड्यूल, कोई दोहराव नहीं:
+        1) "हमसे जुड़ें" (सारे QR एक पट्टी में)  2) हेल्पलाइन/साइबर/सुविचार (+ अपना विज्ञापन)
+        3) "इस अंक में और…" (ख़बरें + पृष्ठ)  4) "इस अंक से" की मुख्य बातें"""
+        out, step = "", 0
+        while mm >= 35 and step < 6:
+            h = min(mm - 8, 80)
+            if step == 0:
+                r = self.connect(min(h, 52)) if len(self.promos) >= 2 else self.row(h + 8, ncol, extra)
+                used = min(h, 52) if len(self.promos) >= 2 else h
+            elif step == 1:
+                r = self.row(h + 8, ncol, extra if len(self.promos) >= 2 else None, ["help", "cyber", "saying", "pull"])
+                used = h
+            elif step == 2:
+                hi = min(mm - 8, 110)
+                r = self.index_box(hi, ncol)
+                used = hi
+            else:
+                r = self.row(h + 8, ncol, None, ["pull", "saying", "pull", "saying"])
+                used = h
+            step += 1
+            if r:
+                out += r
+                mm -= used + 8
+        return out
+
+    def connect(self, h: float) -> str:
+        """सारे QR (वेबसाइट, WhatsApp चैनल, YouTube, ख़बर भेजें, ई-पेपर) एक चौड़ी पट्टी में"""
+        if not self.promos or "connect" in self.once:
+            return ""
+        self.once.add("connect")
+        q = max(14, min(24, h - 20))
+        cells = ""
+        for p in self.promos[:5]:
+            short = re.sub(r"^https?://(www\.)?", "", p["url"]).rstrip("/")
+            cells += (f"<div class='cn'>{qr_img(p['url'], q)}<div><div class='fx-t'>{H(p.get('title', ''))}</div>"
+                      f"<div class='fx-s'>{H(p.get('text', ''))}</div><div class='fx-u'>{H(short[:40])}</div></div></div>")
+        self.pi = len(self.promos)  # कॉलम-भराव में अब QR दोबारा नहीं
+        return (f"<div class='connect' style='height:{h:.1f}mm'><div class='cnh'>हमसे जुड़ें — ख़बरें हर पल, आपके फ़ोन पर</div>"
+                f"<div class='cnr' style='grid-template-columns:repeat({min(5, len(self.promos))},1fr)'>{cells}</div></div>")
+
+    def index_box(self, h: float, ncol: int) -> str:
+        """"इस अंक में और…" — बाकी पृष्ठों की ख़बरें, पृष्ठ संख्या के साथ (पाठक लौटकर पढ़े)"""
+        if "index" in self.once:
+            return ""
+        rows = []
+        for st in self.all_st:
+            pg = self.pages.get(str(st["id"]))
+            if pg and st["id"] not in self.used_pull:
+                hl = st["headline"] if len(st["headline"]) <= 70 else st["headline"][:68].rsplit(" ", 1)[0] + "…"
+                rows.append(f"<li><span>{H(hl)}</span><b>पृ. {pg}</b></li>")
+        n = int((h - 14) // 6.2) * max(2, ncol - 1)
+        if len(rows) < 4 or n < 4:
+            return ""
+        self.once.add("index")
+        return (f"<div class='fx fx-index' style='height:{h:.1f}mm'><div class='fx-h'>इस अंक में और…</div>"
+                f"<ul style='columns:{max(2, ncol - 1)}'>{''.join(rows[:n])}</ul></div>")
+
+    def row(self, mm: float, ncol: int, extra: list | None = None, kinds: list | None = None) -> str:
         """खंड के अंत की पूरी चौड़ाई: ncol डिब्बे बराबर ऊँचाई के (extra = पहले से बने डिब्बे, जैसे "विज्ञापन दें")"""
         if not self.on:
             return ""
         h = min(mm - 8, 80)
         cells = list(extra or [])
-        for kind in ["promo", "help", "saying", "cyber", "pull", "promo"]:
+        for kind in kinds or ["promo", "help", "saying", "cyber", "pull", "promo", "saying", "pull"]:
             if len(cells) >= ncol:
                 break
+            if kind in ("help", "cyber") and kind in self.once:  # हेल्पलाइन/साइबर एक अंक में एक बार
+                continue
             if self.MIN[kind] <= h and (b := self.make(kind, h)):
+                if kind in ("help", "cyber"):
+                    self.once.add(kind)
                 cells.insert(len(cells) - len(extra or []), b)  # "विज्ञापन दें" आख़िर में
         if not cells:
             return ""
@@ -601,12 +691,26 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
         last_key = key
         sec_mark = f"<span class='mk'>QQS{key}QQ</span>"
         lst.sort(key=lambda s: (-(s.get("priority") or 0), 0 if s.get("img") else 1))
+        compact = job.get("story_len", "compact") != "full"
+        A3 = str(job.get("page_size")).upper() == "A3"
         if lst:
             top, rest = lst[0], lst[1:]
-            inner = story_html(top, "top")
+            # खंड की मुख्य ख़बर: पूरी चौड़ाई का शीर्षक/फ़ोटो, पाठ ~250 शब्द तक (बाकी वेबसाइट पर)
+            # पिछले खंड के पृष्ठ पर ही शुरू हो रहा खंड: मुख्य ख़बर भी कॉलम में (पूरी चौड़ाई का शीर्षक/फ़ोटो बीच से न टूटे)
+            joins = prev_key is not None and prev_key in (conts or set())
+            inner = story_html(top, "big" if joins else "top", ((1200 if A3 else 950) if joins else (1900 if A3 else 1450)) if compact else 0)
         else:
             rest = []
             inner = ""
+        # संक्षिप्त ढंग: फ़ोटो वाली या अहम ख़बरें पूरी "ख़बर" (छोटी), बाकी "संक्षेप में" के डिब्बे में 2-3 वाक्य
+        briefs_here = []
+        if compact:
+            full, briefs_here = [], []
+            for i, s in enumerate(rest):
+                (full if (s.get("img") or (s.get("priority") or 0) >= 10 or i < 2) else briefs_here).append(s)
+            if len(briefs_here) < 2:  # एक-दो ही हों तो डिब्बा अटपटा — पूरी ख़बर ही रहने दें
+                full, briefs_here = rest, []
+            rest = full
         if cont_here:  # मुखपृष्ठ की ख़बर का शेष — खंड में सबसे ऊपर (या मुख्य ख़बर के ठीक बाद)
             inner += story_html(cont_here, "cont")
         for s in rest:
@@ -614,7 +718,10 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
             if fills and sid in fills:  # पिछली बार यहाँ कॉलम के नीचे जगह छूटी थी — वहीं विज्ञापन या संपादकीय भराव
                 fl = fills[sid]
                 inner += fx.html(fl["mm"], key, s["id"]) if fl.get("ed") else fill_html(fl.get("ad"), house, fl["mm"])
-            inner += story_html(s, "big" if (s.get("priority") or 0) >= 10 else "")
+            big = (s.get("priority") or 0) >= 10
+            inner += story_html(s, "big" if big else "", ((1200 if A3 else 950) if big else (800 if A3 else 650)) if compact else 0)
+        if briefs_here:
+            inner += sec_briefs(briefs_here, sec_names[key])
         # पिछले खंड के आख़िरी पृष्ठ पर आधे से ज़्यादा जगह बची थी → यह खंड वहीं से शुरू (नया पृष्ठ नहीं)
         cont = prev_key is not None and (conts or set()) and prev_key in (conts or set())
         if cont:
@@ -622,12 +729,14 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
         else:
             secs = secs.replace("<!--TAIL-->", prev_tail)
         prev_tail = ""
-        if tails is not None:  # दूसरा दौर: खंड के अंत की जगह के हिसाब से बैनर और बाकी विज्ञापन
+        if tails is not None and key not in (conts or set()):  # दूसरा दौर: खंड के अंत की जगह के हिसाब से बैनर और बाकी विज्ञापन (अगला खंड यहीं से शुरू हो तो नहीं)
             left = float(tails.get(key, 0))
             unused = [a for a in ads["boxes"] if a.get("id") not in used_ads]
-            if ads["banners"]:
+            ban = None
+            if ads["banners"] and ban_i < 2 * len(ads["banners"]):  # एक ही विज्ञापन हर खंड में नहीं — अंक में अधिकतम दो बार
                 ban = ads["banners"][ban_i % len(ads["banners"])]
                 ban_i += 1
+            if ban:
                 if left >= banner_mm(ban, job):
                     inner += ad_html(ban, "banner")
                     left -= banner_mm(ban, job)
@@ -638,7 +747,7 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
                 ncol = 4 if str(job.get("page_size")).upper() == "A3" else 3
                 hh = min(left - 8, 80)
                 extra = [house_html(house, compact=hh < 38).replace("<div class='ad house box", f"<div style='height:{hh:.1f}mm;margin:0' class='ad house box", 1)] if house else []
-                prev_tail = fx.row(left, ncol, extra)
+                prev_tail = fx.rows(left, ncol, extra)
                 inner += "<!--TAIL-->" if prev_tail else ""
             elif 14 <= left < 35 and fx.on and not unused and not house:
                 prev_tail = f"<div class='fx-orn' style='column-span:all;height:{min(left - 6, 12):.1f}mm'><span>✦</span></div>"
@@ -666,6 +775,23 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
         secs = f"<section class='sec'>{imprint_html(job)}</section>"
     return (f"<!doctype html><html lang='hi'><head><meta charset='utf-8'><style>{css(job)}</style></head>"
             f"<body>{front}{secs}</body></html>")
+
+
+def sec_briefs(lst: list[dict], name: str) -> str:
+    """खंड के अंदर "संक्षेप में" — हर ख़बर: जगह, शीर्षक, 2-3 वाक्य, पूरी ख़बर का पता"""
+    out = ""
+    for s in lst:
+        body = " ".join(str(b) for b in (s.get("body") or []))
+        txt = s.get("summary") or body
+        if len(txt) > 300:  # वाक्य पर काटें
+            cut = max(txt.rfind("।", 0, 300), txt.rfind(".", 0, 300))
+            txt = txt[: cut + 1] if cut > 120 else txt[:290].rsplit(" ", 1)[0] + "…"
+        place = s.get("place") or s.get("district") or ""
+        url = s.get("short_url") or s.get("url") or ""
+        out += (f"<div class='bf'><span class='mk'>QQ{s['id']}QQ</span><h4>{H(s['headline'])}</h4>"
+                f"<p>{f'<b>{H(place)}।</b> ' if place else ''}{H(txt)}</p>"
+                + (f"<div class='more'>पूरी ख़बर: {H(url)}</div>" if url else "") + "</div>")
+    return f"<div class='sbriefs'><div class='sbh'>संक्षेप में</div>{out}</div>"
 
 
 def brief_block(briefs: list[dict], pages: dict) -> str:
@@ -833,7 +959,8 @@ def find_gaps(pdf: bytes, job: dict, min_mm: float = 24) -> dict:
         for x0, x1 in cols:
             last = int(top)
             for y in range(int(bottom), int(top), -1):
-                if any(px[x, y] < 200 for x in range(int(x0) + 3, int(x1) - 3, 2)):
+                # कम से कम 3 बिंदु स्याही — अकेला निशान/बिंदु "भरा कॉलम" न माना जाए
+                if sum(1 for x in range(int(x0) + 3, int(x1) - 3, 2) if px[x, y] < 200) >= 3:
                     last = y
                     break
             col_top = next((y for y in range(span_bottom + 1, int(bottom))
@@ -1032,13 +1159,22 @@ def render_epaper(job: dict, out_pdf: str, image_paths: dict, logo_path: str | N
                             house_left -= 1
                         elif fon:
                             fills[g["before"]] = {"mm": g["mm"], "ed": True}
+                    # किसी खंड के आख़िरी पृष्ठ पर बहुत जगह बची (A3 पर ~15 सेमी, A4 पर ~11 सेमी) → अगला खंड वहीं से, भराव नहीं
+                    big_left = 150 if str(job.get("page_size")).upper() == "A3" else 110
+                    last_sec = [k for k in SECTION_KEYS if any(section_of(x) == k for x in job["stories"])][-1:]
+                    conts |= {k for k, v in tails.items() if v >= big_left} - set(last_sec)
                     pages = new_pages
                     continue
                 # जिस खंड के आख़िरी पृष्ठ पर आधे से ज़्यादा जगह बची, अगला खंड वहीं से
-                more = {k for k, v in find_gaps(pdf, job)["tails"].items() if v >= 120} - conts
+                t_now = find_gaps(pdf, job)["tails"]
+                more = {k for k, v in t_now.items() if v >= 120} - conts
                 last_sec = [k for k in SECTION_KEYS if any(section_of(x) == k for x in job["stories"])][-1:]
                 more -= set(last_sec)
-                if new_pages == pages and not more and not kept_changed:
+                # लेआउट बदलने से किसी खंड के अंत में फिर जगह बची — भराव उतना और बढ़ाएँ
+                grow = {k: v for k, v in t_now.items() if v > 35 and k not in conts and k not in more} if fills is not None and rnd < 6 else {}
+                for k, v in grow.items():
+                    tails[k] = float(tails.get(k, 0)) + v - 4
+                if new_pages == pages and not more and not kept_changed and not grow:
                     break
                 conts |= more
                 pages = new_pages
