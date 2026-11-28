@@ -101,6 +101,40 @@ def first_paras(st: dict, body: list) -> list[str]:
     return out
 
 
+def short_link(st_or_url) -> str:
+    # "पूरी ख़बर" का छोटा, पढ़ने लायक पता: 4thcolumn.in/news/1275 (पोर्टल सही slug पर अपने-आप भेज देता है)
+    u = st_or_url if isinstance(st_or_url, str) else (st_or_url.get("short_url") or st_or_url.get("url") or "")
+    u = re.sub(r"^https?://(www\.)?", "", str(u)).rstrip("/")
+    m = re.match(r"^([^/]+/news/\d+)(/|$)", u)
+    if m:
+        return m.group(1)
+    return u if len(u) <= 42 else u[:40].rstrip("/-") + "…"
+
+
+def norm_head(t: str) -> set:
+    # शीर्षक के शब्द (दोहराव पकड़ने के लिए) — विराम और छोटे शब्द हटाकर
+    t = re.sub(r"[^\wऀ-ॿ]+", " ", str(t)).lower()
+    stop = {"में", "की", "के", "का", "को", "से", "पर", "और", "ने", "है", "हैं", "एवं", "तथा", "लिए", "द्वारा", "एक"}
+    return {w for w in t.split() if len(w) > 1 and w not in stop}
+
+
+def dedupe_stories(stories: list) -> list:
+    # एक ही ख़बर दो-तीन बार (जनसंपर्क की अलग-अलग विज्ञप्तियाँ) — एक रखें: अहम / फ़ोटो वाली / लंबी
+    def score(s):
+        return ((s.get("priority") or 0), 1 if (s.get("image") or s.get("img")) else 0,
+                sum(len(str(b)) for b in (s.get("body") or [])))
+    keep = []
+    for st in sorted(stories, key=score, reverse=True):
+        w = norm_head(st.get("headline", ""))
+        pl = (st.get("district") or st.get("place") or "").strip()
+        dup = any(w and k[1] and len(w & k[1]) >= 4 and len(w & k[1]) / max(1, min(len(w), len(k[1]))) >= 0.75
+                  and not (pl and k[2] and pl != k[2]) for k in keep)  # अलग ज़िलों की एक-जैसी ख़बरें अलग रहें
+        if not dup:
+            keep.append((st, w, pl))
+    ids = {id(k[0]) for k in keep}
+    return [s for s in stories if id(s) in ids]  # मूल क्रम बना रहे
+
+
 def story_html(st: dict, cls: str = "", lead_limit: int = 0) -> str:
     """एक ख़बर; lead_limit > 0 हो तो उतने अक्षर तक का पाठ (मुखपृष्ठ के लिए)"""
     body = [b for b in (st.get("body") or []) if str(b).strip()]
@@ -129,7 +163,7 @@ def story_html(st: dict, cls: str = "", lead_limit: int = 0) -> str:
     hl = ""
     if "top" in cls and st.get("highlights"):
         hl = "<ul class='hl'>" + "".join(f"<li>{H(x)}</li>" for x in st["highlights"][:3]) + "</ul>"
-    tail = (f"<p class='more'>पूरी ख़बर: {H(st.get('short_url') or st.get('url') or '')}</p>"
+    tail = (f"<p class='more'>पूरी ख़बर: {H(short_link(st))}</p>"
             if (more or "brief" in cls) and (st.get("short_url") or st.get("url")) else "")
     mk = f"<span class='mk'>QQ{st['id']}QQ</span>"
     # ऊपर की छोटी लाल पंक्ति: जगह • विषय — पाठक पहली नज़र में जाने कि ख़बर कहाँ/किस बारे में है
@@ -139,8 +173,17 @@ def story_html(st: dict, cls: str = "", lead_limit: int = 0) -> str:
     if not st.get("img") and "big" in cls and st.get("highlights") and len(paras) >= 3:
         paras = paras[:2] + [f"<blockquote class='pq'>{H(st['highlights'][0])}</blockquote>"] + paras[2:]
     if "top" in cls:  # खंड की मुख्य ख़बर: शीर्षक और फ़ोटो पूरी चौड़ाई में, पाठ कॉलमों में
+        if fig and float(st.get("img_ratio") or 1.5) < 1.2:
+            # खड़ी/चौकोर फ़ोटो पूरी चौड़ाई में आधा पृष्ठ खा जाती है — पहले कॉलम में पूरी दिखे
+            va = "4/5" if float(st.get("img_ratio") or 1) < 0.9 else "1/1"
+            vfig = (f"<figure class='vert'><img src='{H(st['img'])}' style='aspect-ratio:{va}' data-f='{st.get('img_f', '')}'>"
+                    f"<figcaption>{H(st.get('caption') or '')}</figcaption></figure>")
+            return (f"<div class='span'>{mk}{kicker}<h2 class='h-top'>{H(st['headline'])}</h2>"
+                    f"<p class='deck'>{H(st.get('summary') or '')}</p></div>"
+                    f"<article class='story'>{vfig}{hl}{''.join(paras)}{tail}</article>")
+        topfig = fig.replace("<figure>", "<figure class='topfig'>", 1)
         return (f"<div class='span'>{mk}{kicker}<h2 class='h-top'>{H(st['headline'])}</h2>"
-                f"<p class='deck'>{H(st.get('summary') or '')}</p>{fig}</div>"
+                f"<p class='deck'>{H(st.get('summary') or '')}</p>{topfig}</div>"
                 f"<article class='story'>{hl}{''.join(paras)}{tail}</article>")
     # शीर्षक अकेला न छूटे (break-after: avoid); फ़ोटो अलग ब्लॉक, ताकि कॉलम में कम जगह छूटे
     return (f"<article class='story {cls}'><div class='head'>{mk}{kicker}<h2>{H(st['headline'])}</h2></div>{fig}"
@@ -215,6 +258,8 @@ p {{ margin: 0 0 .45em; padding-top: .06em; text-align: justify; }}
 .sechead .t {{ font-family: 'NBMast', 'NBBody'; font-size: 26pt; color: var(--brand); line-height: 1; }}
 .sechead .d {{ font-size: 8.6pt; font-weight: 600; color: #333; }}
 .span {{ column-span: all; margin-bottom: 2mm; break-inside: avoid; }}
+.span figure.topfig img {{ max-height: {125 if a3 else 88}mm; object-fit: cover; }}
+.sechead {{ break-after: avoid; page-break-after: avoid; }}
 .kicker {{ font-size: 8.4pt; font-weight: 700; color: var(--brand); text-transform: none; margin-bottom: .5mm; }}
 h2 {{ font-size: 13.5pt; line-height: 1.32; padding-top: .28em; font-weight: 800; margin: 0 0 1mm; font-stretch: 88%; break-after: avoid; break-inside: avoid; }}
 .head {{ break-inside: avoid; break-after: avoid; }}
@@ -475,8 +520,9 @@ class Fillers:
                 used = h
             elif step == 2:
                 hi = min(mm - 8, 110)
+                self.last_h = hi
                 r = self.index_box(hi, ncol)
-                used = hi
+                used = self.last_h
             else:
                 r = self.row(h + 8, ncol, None, ["pull", "saying", "pull", "saying"])
                 used = h
@@ -511,10 +557,13 @@ class Fillers:
             if pg and st["id"] not in self.used_pull:
                 hl = st["headline"] if len(st["headline"]) <= 70 else st["headline"][:68].rsplit(" ", 1)[0] + "…"
                 rows.append(f"<li><span>{H(hl)}</span><b>पृ. {pg}</b></li>")
-        n = int((h - 14) // 6.2) * max(2, ncol - 1)
+        cols = max(2, ncol - 1)
+        n = min(14, int((h - 14) // 6.2) * cols)  # 14 से ज़्यादा नहीं — लंबी सूची पन्ना खा जाती है
         if len(rows) < 4 or n < 4:
             return ""
         self.once.add("index")
+        h = min(h, 16 + -(-min(n, len(rows)) // cols) * 6.4)
+        self.last_h = h
         return (f"<div class='fx fx-index' style='height:{h:.1f}mm'><div class='fx-h'>इस अंक में और…</div>"
                 f"<ul style='columns:{max(2, ncol - 1)}'>{''.join(rows[:n])}</ul></div>")
 
@@ -594,7 +643,10 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
         st["date_short"] = job.get("date_short", "")
         st["caption"] = st.get("caption") or (st["headline"][:70] + (f" (फ़ोटो: {st['source']})" if st.get("source") else ""))
     # मुखपृष्ठ की प्रमुख ख़बर: प्राथमिकता वाली + फ़ोटो वाली पहले
-    order = sorted(stories, key=lambda s: (-(s.get("priority") or 0), 0 if s.get("img") else 1))
+    def lead_score(s):  # अहम + फ़ोटो वाली (चौड़ी फ़ोटो सबसे अच्छी) — बिना फ़ोटो का मुखपृष्ठ फीका लगता है
+        r = float(s.get("img_ratio") or 1.5)
+        return (s.get("priority") or 0) + ((6 + (2 if r >= 1.2 else 0)) if s.get("img") else 0)
+    order = sorted(stories, key=lambda s: (-lead_score(s), -(s.get("priority") or 0)))
     lead = order[0]
     briefs = [s for s in order[1:] if s.get("summary")][:6]
 
@@ -650,7 +702,7 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
         lead_cont = {**lead, "body": rest, "img": None, "highlights": [], "summary": "", "date_short": "", "credit_name": "", "place": "",
                      "kicker": "मुखपृष्ठ से आगे", "cont": True}
     lp = pages.get(str(lead["id"]))
-    url_txt = H(lead.get('short_url') or lead.get('url') or '')
+    url_txt = H(short_link(lead))
     if lead_cont:
         lead_more = f"<p class='more'>शेष {'पृष्ठ ' + str(lp) if lp and lp > 1 else 'अंदर के पृष्ठ'} पर • पूरी ख़बर: {url_txt}</p>"
     else:
@@ -768,7 +820,8 @@ def build_html(job: dict, imgs: dict, pages: dict, total: int | None, fills: dic
         prev_key = key
         secs += (f"<section class='sec{' cont' if cont else ''}' data-k='{key}'><div class='sechead'>{sec_mark}<span class='t'>{H(sec_names[key])}</span>"
                  f"<span class='d'>{slogo}{H(job.get('name', ''))} • {H(job.get('date', ''))}</span></div>{inner}</section>")
-    secs = secs.replace("<!--TAIL-->", prev_tail)
+    # असली सामग्री का अंत (इसके बाद सिर्फ़ भराव) — इससे पता चलता है कि भराव नया पृष्ठ तो नहीं बना रहा
+    secs = secs.replace("<!--TAIL-->", ("<span class='mk'>QQ999998QQ</span>" + prev_tail) if prev_tail else "")
     if last_key:
         secs = secs[: secs.rfind("</section>")] + imprint_html(job) + "</section>"
     else:
@@ -787,7 +840,7 @@ def sec_briefs(lst: list[dict], name: str) -> str:
             cut = max(txt.rfind("।", 0, 300), txt.rfind(".", 0, 300))
             txt = txt[: cut + 1] if cut > 120 else txt[:290].rsplit(" ", 1)[0] + "…"
         place = s.get("place") or s.get("district") or ""
-        url = s.get("short_url") or s.get("url") or ""
+        url = short_link(s)
         out += (f"<div class='bf'><span class='mk'>QQ{s['id']}QQ</span><h4>{H(s['headline'])}</h4>"
                 f"<p>{f'<b>{H(place)}।</b> ' if place else ''}{H(txt)}</p>"
                 + (f"<div class='more'>पूरी ख़बर: {H(url)}</div>" if url else "") + "</div>")
@@ -1055,6 +1108,10 @@ def render_epaper(job: dict, out_pdf: str, image_paths: dict, logo_path: str | N
 
     ensure_ep_fonts()
     install_system_fonts()
+    n0 = len(job.get("stories") or [])
+    job["stories"] = dedupe_stories(job.get("stories") or [])
+    if len(job["stories"]) < n0:
+        print(f"ई-पेपर: {n0 - len(job['stories'])} दोहराई ख़बरें हटाईं", flush=True)
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
         (t / "fonts").mkdir()
@@ -1172,6 +1229,17 @@ def render_epaper(job: dict, out_pdf: str, image_paths: dict, logo_path: str | N
                 more -= set(last_sec)
                 # लेआउट बदलने से किसी खंड के अंत में फिर जगह बची — भराव उतना और बढ़ाएँ
                 grow = {k: v for k, v in t_now.items() if v > 35 and k not in conts and k not in more} if fills is not None and rnd < 6 else {}
+                # आख़िरी पृष्ठ पर सिर्फ़ भराव (कोई ख़बर नहीं) — भराव ज़्यादा हो गया था; उतना घटाएँ, नया ख़ाली पृष्ठ न बने
+                story_max = int(new_pages.get("999998") or 0)  # भराव कहाँ से शुरू हुआ
+                if last_sec and tails is not None and total and story_max and total > story_max and rnd < 6:
+                    lk = last_sec[0]
+                    content_h = (395 if str(job.get("page_size")).upper() == "A3" else 270) * (total - story_max)
+                    over = content_h - float(t_now.get(lk, 0)) + 12
+                    tails[lk] = max(0.0, float(tails.get(lk, 0)) - over)
+                    grow.pop(lk, None)
+                    print(f"  ई-पेपर: आख़िरी पृष्ठ सिर्फ़ भराव का था — भराव {over:.0f} मिमी घटाया", flush=True)
+                    pages = new_pages
+                    continue
                 for k, v in grow.items():
                     tails[k] = float(tails.get(k, 0)) + v - 4
                 if new_pages == pages and not more and not kept_changed and not grow:
