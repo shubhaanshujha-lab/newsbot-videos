@@ -81,6 +81,21 @@ def fit_text(text: str, kind: str, start: int, minimum: int, width: int, max_lin
     return f, wrap(text, f, width, max_lines)
 
 
+def fit_height(text: str, kind: str, start: int, minimum: int, width: int, max_lines: int, max_h: int,
+               spacing: float, pad: int):
+    """सबसे बड़ा फ़ॉन्ट जिसमें पाठ दी गई ऊँचाई (पंक्तियाँ × पंक्ति-ऊँचाई + pad) में आ जाए"""
+    size = start
+    while size >= minimum:
+        f = font(kind, size)
+        lines = wrap(text, f, width, 99)
+        if len(lines) <= max_lines and len(lines) * int(size * spacing) + pad <= max_h:
+            return f, lines
+        size -= 4
+    f = font(kind, minimum)
+    fit = max(1, min(max_lines, (max_h - pad) // max(1, int(minimum * spacing))))
+    return f, wrap(text, f, width, fit)
+
+
 def cover(img: Image.Image, w: int, h: int, smart: bool = True) -> Image.Image:
     """भरकर काटना — काफ़ी हिस्सा कटे तो चेहरे बचाकर (सिर न कटे)"""
     r = max(w / img.width, h / img.height)
@@ -102,6 +117,14 @@ def rounded(img: Image.Image, radius: int) -> Image.Image:
 
 CARD_W, CARD_H, CARD_X, CARD_Y = 984, 554, 48, 216
 
+# नीचे की पट्टी (बैनर): डैशबोर्ड/Telegram से चुनी फ़ोटो, वीडियो या टेक्स्ट — पूरे Short में एक जगह।
+# इसके नीचे (~320px) YouTube/Instagram अपना शीर्षक-कैप्शन दिखाते हैं, इसलिए पट्टी उससे ऊपर।
+BANNER_X, BANNER_W = 48, W - 96
+BANNER_BOTTOM = 1600
+BANNER_MIN_H, BANNER_MAX_H = 150, 300
+LABEL_H = 44  # "विज्ञापन" की छोटी पट्टी (पैनल के ठीक ऊपर)
+TEXT_LIMIT = 1800  # बैनर न हो तो टेक्स्ट यहाँ तक जा सकता है
+
 # Ken Burns: हर स्लाइड पर अलग हरकत (ज़ूम-इन, ज़ूम-आउट, बाएँ-दाएँ पैन, कोने की ओर ज़ूम)
 MOTIONS = [
     ("1+0.18*on/{F}", "(iw-iw/zoom)/2", "(ih-ih/zoom)/2"),          # धीरे ज़ूम-इन
@@ -116,7 +139,8 @@ MOTIONS = [
 class Slides:
     """हर स्लाइड तीन परतों में: पृष्ठभूमि (धुंधली फ़ोटो) + चलती फ़ोटो/क्लिप (ffmpeg) + टेक्स्ट (पारदर्शी PNG)"""
 
-    def __init__(self, brand: dict, has_card: bool, date: str, tag: str):
+    def __init__(self, brand: dict, has_card: bool, date: str, tag: str, limit: int = TEXT_LIMIT):
+        self.limit = limit  # टेक्स्ट इससे नीचे न जाए (बैनर हो तो उसके ऊपर तक)
         self.brand = brand
         self.color = hex_rgb(brand.get("color", ""))
         self.date = date
@@ -170,7 +194,10 @@ class Slides:
             d.rounded_rectangle((48, y, 48 + tw + 48, y + 70), 35, fill=self.color)
             d.text((72, y + 35), self.tag, font=tf, fill="white", anchor="lm")
             y += 110
-        f, lines = fit_text(text, "bold", 92, 60, W - 110, 6)
+        if self.limit < TEXT_LIMIT:
+            f, lines = fit_height(text, "bold", 92, 52, W - 110, 6, self.limit - y, 1.32, 0)
+        else:
+            f, lines = fit_text(text, "bold", 92, 60, W - 110, 6)
         lh = int(f.size * 1.32)
         for ln in lines:
             d.text((52, y), ln, font=f, fill="white", stroke_width=2, stroke_fill=(0, 0, 0))
@@ -179,10 +206,16 @@ class Slides:
 
     def point(self, text: str, n: int, of: int, idx: int, total: int) -> Image.Image:
         im, d = self.base(idx, total)
-        f, lines = fit_text(text, "semi", 74, 50, W - 180, 7)
+        if self.limit < TEXT_LIMIT:
+            t0 = 800 if self.has_card else 300
+            f, lines = fit_height(text, "semi", 74, 44, W - 180, 7, self.limit - t0, 1.36, 120)
+        else:
+            f, lines = fit_text(text, "semi", 74, 50, W - 180, 7)
         lh = int(f.size * 1.36)
         box_h = len(lines) * lh + 120
         top = max(820, 1040 - box_h // 2) if self.has_card else max(300, 900 - box_h // 2)
+        if self.limit < TEXT_LIMIT:  # बैनर के ऊपर ही रहे
+            top = max(800 if self.has_card else 300, min(top, self.limit - box_h))
         card = Image.new("RGBA", (W - 96, box_h), (0, 0, 0, 0))
         ImageDraw.Draw(card).rounded_rectangle((0, 0, card.width, card.height), 30, fill=(255, 255, 255, 238))
         im.alpha_composite(card, (48, top))
@@ -196,14 +229,15 @@ class Slides:
 
     def end(self, idx: int, total: int) -> Image.Image:
         im, d = self.base(idx, total)
-        d.text((W // 2, 1030), "पूरी ख़बर पढ़ें", font=font("bold", 88), fill="white", anchor="mm", stroke_width=2, stroke_fill=(0, 0, 0))
+        o = min(0, self.limit - 30 - 1330)  # बैनर हो तो सब थोड़ा ऊपर
+        d.text((W // 2, 1030 + o), "पूरी ख़बर पढ़ें", font=font("bold", 88), fill="white", anchor="mm", stroke_width=2, stroke_fill=(0, 0, 0))
         site = self.brand.get("site", "")
         if site:
             sf = font("bold", 52)
             sw = int(sf.getlength(site))
-            d.rounded_rectangle((W // 2 - sw // 2 - 40, 1120, W // 2 + sw // 2 + 40, 1216), 48, fill=self.color)
-            d.text((W // 2, 1168), site, font=sf, fill="white", anchor="mm")
-        d.text((W // 2, 1300), "लाइक • शेयर • फ़ॉलो", font=font("semi", 46), fill=(230, 232, 238), anchor="mm")
+            d.rounded_rectangle((W // 2 - sw // 2 - 40, 1120 + o, W // 2 + sw // 2 + 40, 1216 + o), 48, fill=self.color)
+            d.text((W // 2, 1168 + o), site, font=sf, fill="white", anchor="mm")
+        d.text((W // 2, 1300 + o), "लाइक • शेयर • फ़ॉलो", font=font("semi", 46), fill=(230, 232, 238), anchor="mm")
         return im
 
 
@@ -257,6 +291,88 @@ def load_media(items: list[dict], tmp: str) -> list[dict]:
     return out
 
 
+def video_size(path: str) -> tuple[int, int]:
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:stream_side_data=rotation",
+                          "-of", "json", path], capture_output=True, text=True, timeout=60).stdout
+    st = (json.loads(out).get("streams") or [{}])[0]
+    w, h = int(st.get("width") or 0), int(st.get("height") or 0)
+    rot = 0
+    for sd in st.get("side_data_list") or []:
+        rot = int(sd.get("rotation", 0) or 0)
+    return (h, w) if abs(rot) in (90, 270) else (w, h)
+
+
+def panel_h(aspect: float) -> int:
+    return int(max(BANNER_MIN_H, min(BANNER_MAX_H, BANNER_W / max(aspect, 0.1))))
+
+
+def label_png(brand: dict, text: str, path: str) -> None:
+    """पैनल के ऊपर दाईं ओर छोटी पट्टी — विज्ञापन हो तो "विज्ञापन" (साफ़ पहचान)"""
+    im = Image.new("RGBA", (BANNER_W, LABEL_H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    f = font("semi", 31)
+    tw = int(f.getlength(text)) + 34
+    d.rounded_rectangle((BANNER_W - tw, 4, BANNER_W, LABEL_H - 2), 10, fill=(255, 255, 255, 230))
+    d.text((BANNER_W - tw // 2, LABEL_H // 2 + 1), text, font=f, fill=(40, 40, 40, 255), anchor="mm")
+    im.save(path)
+
+
+def banner_layer(b: dict, brand: dict, tmp: str) -> dict | None:
+    """बैनर का पैनल तैयार: {"kind": "png"|"video", "path", "h", "top", "label"} — न बने तो None"""
+    kind = b.get("kind")
+    color = hex_rgb(b.get("bg") or brand.get("color", ""))
+    try:
+        if kind == "text":
+            text = " ".join(str(b.get("text") or "").split())[:160]
+            if not text:
+                return None
+            fg = hex_rgb(b.get("fg") or "#ffffff")
+            f, lines = fit_height(text, "bold", 60, 36, BANNER_W - 80, 3, 210 - 56, 1.3, 0)
+            lh = int(f.size * 1.3)
+            h = max(BANNER_MIN_H, len(lines) * lh + 56)
+            im = Image.new("RGBA", (BANNER_W, h), (0, 0, 0, 0))
+            d = ImageDraw.Draw(im)
+            d.rounded_rectangle((0, 0, BANNER_W, h), 26, fill=color + (245,))
+            d.rounded_rectangle((0, 0, 14, h), 7, fill=(255, 255, 255, 200))
+            y = (h - len(lines) * lh) // 2
+            for ln in lines:
+                d.text((BANNER_W // 2 + 7, y + lh // 2), ln, font=f, fill=fg + (255,), anchor="mm")
+                y += lh
+            path = os.path.join(tmp, "banner.png")
+            im.save(path)
+        elif kind == "image":
+            src = Image.open(b["path"])
+            src.load()
+            src = src.convert("RGB")
+            h = panel_h(src.width / src.height)
+            if abs((src.width / src.height) / (BANNER_W / h) - 1) <= 0.12:
+                pic = cover(src, BANNER_W, h, smart=False)
+            else:  # अनुपात अलग — पूरी फ़ोटो बीच में, पीछे उसी की धुंधली परत (कुछ न कटे)
+                pic = cover(src, BANNER_W, h, smart=False).filter(ImageFilter.GaussianBlur(18))
+                pic = Image.blend(pic, Image.new("RGB", pic.size, (10, 12, 18)), 0.35)
+                fg = src.copy()
+                fg.thumbnail((BANNER_W, h), Image.LANCZOS)
+                pic.paste(fg, ((BANNER_W - fg.width) // 2, (h - fg.height) // 2))
+            path = os.path.join(tmp, "banner.png")
+            rounded(pic, 26).save(path)
+        elif kind == "video":
+            vw, vh = video_size(b["path"])
+            if vw < 32 or vh < 32:
+                return None
+            h = panel_h(vw / vh)
+            path = b["path"]
+        else:
+            return None
+    except Exception:  # noqa: BLE001  (ख़राब फ़ाइल — Short बिना पट्टी के बने)
+        return None
+    h -= h % 2
+    lab = None
+    if b.get("label"):
+        lab = os.path.join(tmp, "banner_label.png")
+        label_png(brand, str(b["label"])[:30], lab)
+    return {"kind": "video" if kind == "video" else "png", "path": path, "h": h, "top": BANNER_BOTTOM - h, "label": lab}
+
+
 def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_path: str | None,
            music_path: str | None = None, crf: int = 23, media: list[dict] | None = None) -> float:
     """media = [{"type": "image"|"video", "path": ...}] — न हो तो photo_path अकेली फ़ोटो"""
@@ -275,7 +391,10 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
 
     with tempfile.TemporaryDirectory() as tmp:
         mm = load_media(media or [], tmp)
-        sl = Slides(brand, bool(mm), job.get("date", ""), job.get("tag", ""))
+        bl = banner_layer(job["banner"], brand, tmp) if job.get("banner", {}).get("kind") and \
+            (job["banner"].get("path") or job["banner"].get("kind") == "text") else None
+        limit = bl["top"] - (LABEL_H if bl and bl["label"] else 0) - 26 if bl else TEXT_LIMIT
+        sl = Slides(brand, bool(mm), job.get("date", ""), job.get("tag", ""), limit)
         overlays = [sl.hook(job.get("hook", ""), 0, total)]
         overlays += [sl.point(t, i + 1, len(lines), i + 1, total) for i, t in enumerate(lines)]
         overlays.append(sl.end(total - 1, total))
@@ -350,6 +469,37 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
             off += durs[i - 1] - FADE
             fc.append(f"[{last}][v{i}]xfade=transition=fade:duration={FADE}:offset={off:.3f}[x{i}]")
             last = f"x{i}"
+        if bl:  # नीचे की पट्टी — पूरे वीडियो में स्थिर (स्लाइड बदलने पर नहीं हिलती)
+            bh, by_ = bl["h"], bl["top"]
+            if bl["kind"] == "png":
+                cmd += ["-loop", "1", "-t", f"{video_len:.3f}", "-framerate", str(FPS), "-i", bl["path"]]
+                fc.append(f"[{idx}:v]format=rgba,fade=t=in:st=0.2:d=0.4:alpha=1[bn]")
+                idx += 1
+            else:  # वीडियो: बिना आवाज़, बार-बार चले; अनुपात अलग हो तो पीछे धुंधली परत
+                cmd += ["-stream_loop", "-1", "-t", f"{video_len:.3f}", "-i", bl["path"]]
+                bi = idx
+                idx += 1
+                bmask = os.path.join(tmp, "bmask.png")
+                bm = Image.new("L", (BANNER_W, bh), 0)
+                ImageDraw.Draw(bm).rounded_rectangle((0, 0, BANNER_W, bh), 26, fill=255)
+                bm.save(bmask)
+                cmd += ["-loop", "1", "-t", f"{video_len:.3f}", "-framerate", str(FPS), "-i", bmask]
+                bmi = idx
+                idx += 1
+                fc.append(f"[{bi}:v]fps={FPS},trim=duration={video_len:.3f},setpts=PTS-STARTPTS,setsar=1,split[bv1][bv2]")
+                fc.append(f"[bv1]scale={BANNER_W}:{bh}:force_original_aspect_ratio=increase,crop={BANNER_W}:{bh},boxblur=16:2[bvb]")
+                fc.append(f"[bv2]scale={BANNER_W}:{bh}:force_original_aspect_ratio=decrease,setsar=1[bvf]")
+                fc.append(f"[bvb][bvf]overlay=(W-w)/2:(H-h)/2,format=rgba[bvc]")
+                fc.append(f"[bvc][{bmi}:v]alphamerge,fade=t=in:st=0.2:d=0.4:alpha=1[bn]")
+            fc.append(f"[{last}][bn]overlay={BANNER_X}:{by_}:eof_action=pass[bo]")
+            last = "bo"
+            if bl["label"]:
+                cmd += ["-loop", "1", "-t", f"{video_len:.3f}", "-framerate", str(FPS), "-i", bl["label"]]
+                fc.append(f"[{last}][{idx}:v]overlay={BANNER_X}:{by_ - LABEL_H}:eof_action=pass[bl]")
+                idx += 1
+                last = "bl"
+            fc.append(f"[{last}]format=yuv420p[bfin]")
+            last = "bfin"
         if audio_inputs:
             parts = []
             for kind, ai in audio_inputs:
