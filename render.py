@@ -391,8 +391,8 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
 
     with tempfile.TemporaryDirectory() as tmp:
         mm = load_media(media or [], tmp)
-        bl = banner_layer(job["banner"], brand, tmp) if job.get("banner", {}).get("kind") and \
-            (job["banner"].get("path") or job["banner"].get("kind") == "text") else None
+        bn = job.get("banner") if isinstance(job.get("banner"), dict) else {}  # पट्टी न हो तो null आता है
+        bl = banner_layer(bn, brand, tmp) if bn.get("kind") and (bn.get("path") or bn.get("kind") == "text") else None
         limit = bl["top"] - (LABEL_H if bl and bl["label"] else 0) - 26 if bl else TEXT_LIMIT
         sl = Slides(brand, bool(mm), job.get("date", ""), job.get("tag", ""), limit)
         overlays = [sl.hook(job.get("hook", ""), 0, total)]
