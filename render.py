@@ -2,6 +2,7 @@
 NewsBot वीडियो रेंडरर — 1080x1920 (YouTube Shorts / Instagram Reels / WhatsApp Status)
 
 स्लाइड: शुरुआती शीर्षक → 3-5 पंक्तियाँ → "पूरी ख़बर पढ़ें"
+ढाँचे (styles.py): classic (यह), story (बड़ी फ़ोटो + सबटाइटल), breaking (न्यूज़-चैनल जैसा), data (बड़ा अंक)
 पीछे धुंधली फ़ोटो, ऊपर चलती (Ken Burns) फ़ोटो या वीडियो-क्लिप — हर स्लाइड पर अलग; टेक्स्ट हल्के से उभरता है; स्लाइडों के बीच fade।
 आवाज़ (narration) हो तो वीडियो उसकी लंबाई के अनुसार; संगीत assets/music.mp3 हो तो धीमा पीछे।
 """
@@ -15,6 +16,8 @@ import urllib.request
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
+
+import styles as ST
 
 W, H = 1080, 1920
 FPS = 30
@@ -116,6 +119,8 @@ def rounded(img: Image.Image, radius: int) -> Image.Image:
 
 
 CARD_W, CARD_H, CARD_X, CARD_Y = 984, 554, 48, 216
+FULL_W, FULL_H = W, 1240  # story/breaking: फ़ोटो ऊपर से इतनी, नीचे धीरे-धीरे अँधेरे में घुलती
+YELLOW_RGB = ST.YELLOW
 
 # नीचे की पट्टी (बैनर): डैशबोर्ड/Telegram से चुनी फ़ोटो, वीडियो या टेक्स्ट — पूरे Short में एक जगह।
 # इसके नीचे (~320px) YouTube/Instagram अपना शीर्षक-कैप्शन दिखाते हैं, इसलिए पट्टी उससे ऊपर।
@@ -139,8 +144,15 @@ MOTIONS = [
 class Slides:
     """हर स्लाइड तीन परतों में: पृष्ठभूमि (धुंधली फ़ोटो) + चलती फ़ोटो/क्लिप (ffmpeg) + टेक्स्ट (पारदर्शी PNG)"""
 
-    def __init__(self, brand: dict, has_card: bool, date: str, tag: str, limit: int = TEXT_LIMIT):
+    def __init__(self, brand: dict, has_card: bool, date: str, tag: str, limit: int = TEXT_LIMIT, style: str = "classic",
+                 captions: bool = False):
+        self.style = style
+        self.captions = captions  # story: बोले शब्द सबटाइटल में — तब बीच की स्लाइडों पर पंक्ति नहीं
         self.limit = limit  # टेक्स्ट इससे नीचे न जाए (बैनर हो तो उसके ऊपर तक)
+        self.cap_y = min(1400, limit - 140)  # सबटाइटल का बीच (story)
+        zb = min(limit, 1560)
+        self.ticker_y = zb - 64  # breaking की टिकर-पट्टी
+        self.lt_bottom = self.ticker_y - 16  # लोअर-थर्ड का निचला किनारा
         self.brand = brand
         self.color = hex_rgb(brand.get("color", ""))
         self.date = date
@@ -163,6 +175,8 @@ class Slides:
                 k = y / H
                 d.line([(0, y), (W, y)], fill=tuple(int(c * (0.35 - 0.25 * k)) + 10 for c in self.color))
             bg = bg.convert("RGBA")
+        if self.has_card and self.style in ("story", "breaking"):
+            return bg.convert("RGB")
         if self.has_card:  # फ़ोटो-कार्ड की छाया
             shadow = Image.new("RGBA", (CARD_W + 40, CARD_H + 40), (0, 0, 0, 0))
             ImageDraw.Draw(shadow).rounded_rectangle((20, 26, shadow.width - 20, shadow.height - 14), 32, fill=(0, 0, 0, 150))
@@ -170,6 +184,8 @@ class Slides:
         return bg.convert("RGB")
 
     def base(self, idx: int, total: int) -> tuple[Image.Image, ImageDraw.ImageDraw]:
+        if self.style in ("story", "breaking"):
+            return self.base_full(idx, total)
         im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         d = ImageDraw.Draw(im)
         x = 48
@@ -186,6 +202,8 @@ class Slides:
         return im, d
 
     def hook(self, text: str, idx: int, total: int) -> Image.Image:
+        if self.style != "classic":
+            return getattr(self, f"hook_{self.style}")(text, idx, total)
         im, d = self.base(idx, total)
         y = 840 if self.has_card else 600
         if self.tag:
@@ -205,6 +223,8 @@ class Slides:
         return im
 
     def point(self, text: str, n: int, of: int, idx: int, total: int) -> Image.Image:
+        if self.style in ("story", "breaking"):
+            return getattr(self, f"point_{self.style}")(text, n, of, idx, total)
         im, d = self.base(idx, total)
         if self.limit < TEXT_LIMIT:
             t0 = 800 if self.has_card else 300
@@ -227,7 +247,156 @@ class Slides:
             y += lh
         return im
 
+    # ── story / breaking: फ़ोटो ऊपर से, उस पर टेक्स्ट ─────────────────────────────────
+    def base_full(self, idx: int, total: int) -> tuple[Image.Image, ImageDraw.ImageDraw]:
+        im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        top = Image.new("L", (1, 300), 0)
+        for y in range(300):
+            top.putpixel((0, y), int(170 * (1 - y / 300) ** 1.4))
+        shade = Image.new("RGBA", (W, 300), (0, 0, 0, 255))
+        shade.putalpha(top.resize((W, 300)))
+        im.alpha_composite(shade, (0, 0))
+        d = ImageDraw.Draw(im)
+        x = 44
+        if self.logo:
+            lg = self.logo.copy()
+            lg.thumbnail((170, 70))
+            im.alpha_composite(lg, (44, 92 - lg.height // 2))
+            x = 44 + lg.width + 14
+        d.text((x, 94), self.brand.get("name", ""), font=font("bold", 44), fill="white", anchor="lm", stroke_width=2, stroke_fill=(0, 0, 0))
+        d.text((W - 44, 94), self.date, font=font("semi", 32), fill=(235, 237, 242), anchor="rm", stroke_width=2, stroke_fill=(0, 0, 0))
+        gap, bw = 10, (W - 96 - 10 * (total - 1)) / total
+        for i in range(total):
+            x0 = 48 + i * (bw + gap)
+            d.rounded_rectangle((x0, H - 92, x0 + bw, H - 82), 5, fill=self.color if i <= idx else (255, 255, 255, 70))
+        if self.style == "breaking":
+            tf = font("bold", 44)
+            label = "ब्रेकिंग न्यूज़"
+            tw = int(tf.getlength(label))
+            d.rounded_rectangle((44, 168, 44 + tw + 96, 238), 12, fill=(210, 20, 30))
+            d.text((44 + 74, 203), label, font=tf, fill="white", anchor="lm")
+        return im, d
+
+    def _pill(self, d, x, y, text, size=40, fill=None):
+        tf = font("bold", size)
+        tw = int(tf.getlength(text))
+        d.rounded_rectangle((x, y, x + tw + 48, y + size + 30), (size + 30) // 2, fill=fill or self.color)
+        d.text((x + 24, y + (size + 30) // 2), text, font=tf, fill="white", anchor="lm")
+        return y + size + 30
+
+    def hook_story(self, text: str, idx: int, total: int) -> Image.Image:
+        im, d = self.base(idx, total)
+        bottom = self.cap_y - 170 if self.captions else min(1250, self.limit - 40)
+        f, lines = fit_text(text, "bold", 80, 56, W - 150, 4)
+        lh = int(f.size * 1.42)
+        block = len(lines) * lh
+        y = max(330, bottom - block)
+        if self.tag:
+            self._pill(d, 48, y - 96, self.tag, 38)
+        for ln in lines:
+            lw = int(f.getlength(ln))
+            d.rounded_rectangle((40, y - 6, 40 + lw + 40, y + lh - 14), 14, fill=YELLOW_RGB)
+            d.text((60, y + (lh - 20) // 2), ln, font=f, fill=(15, 15, 20), anchor="lm")
+            y += lh
+        return im
+
+    def point_story(self, text: str, n: int, of: int, idx: int, total: int) -> Image.Image:
+        im, d = self.base(idx, total)
+        if self.captions:  # बोले शब्द सबटाइटल में आते हैं — यहाँ सिर्फ़ गिनती
+            d.text((W - 48, 180), f"{n}/{of}", font=font("bold", 40), fill="white", anchor="ra", stroke_width=3, stroke_fill=(0, 0, 0))
+            return im
+        f, lines = fit_text(text, "bold", 74, 50, W - 120, 4)
+        lh = int(f.size * 1.3)
+        y = self.cap_y - len(lines) * lh // 2
+        for ln in lines:
+            d.text((W // 2, y + lh // 2), ln, font=f, fill="white", anchor="mm", stroke_width=6, stroke_fill=(0, 0, 0))
+            y += lh
+        return im
+
+    def hook_breaking(self, text: str, idx: int, total: int) -> Image.Image:
+        im, d = self.base(idx, total)
+        f, lines = fit_text(text, "bold", 70, 50, W - 120, 3)
+        lh = int(f.size * 1.32)
+        band_h = len(lines) * lh + 56
+        y0 = self.lt_bottom - band_h
+        d.rectangle((0, y0, W, self.lt_bottom), fill=(200, 16, 28, 245))
+        d.rectangle((0, y0, W, y0 + 8), fill=(255, 214, 0, 255))
+        if self.tag:
+            self._pill(d, 44, y0 - 78, self.tag, 36, fill=(15, 15, 20))
+        y = y0 + 30
+        for ln in lines:
+            d.text((48, y), ln, font=f, fill="white")
+            y += lh
+        return im
+
+    def point_breaking(self, text: str, n: int, of: int, idx: int, total: int) -> Image.Image:
+        im, d = self.base(idx, total)
+        f, lines = fit_text(text, "semi", 60, 44, W - 150, 4)
+        lh = int(f.size * 1.34)
+        band_h = len(lines) * lh + 60
+        y0 = self.lt_bottom - band_h
+        d.rectangle((0, y0, W, self.lt_bottom), fill=(255, 255, 255, 245))
+        d.rectangle((0, y0, 18, self.lt_bottom), fill=(200, 16, 28, 255))
+        d.text((W - 40, y0 + 16), f"{n}/{of}", font=font("bold", 32), fill=(200, 16, 28), anchor="ra")
+        y = y0 + 30
+        for ln in lines:
+            d.text((52, y), ln, font=f, fill=(18, 20, 28))
+            y += lh
+        return im
+
+    def end_full(self, idx: int, total: int) -> Image.Image:
+        im, d = self.base(idx, total)
+        scrim = Image.new("RGBA", (W, H), (0, 0, 0, 150))
+        im = Image.alpha_composite(scrim, im)
+        d = ImageDraw.Draw(im)
+        cy = min(980, self.limit - 420)
+        red = (210, 20, 30) if self.style == "breaking" else self.color
+        d.text((W // 2, cy - 150), "हर ख़बर, सबसे पहले", font=font("bold", 76), fill="white", anchor="mm", stroke_width=3, stroke_fill=(0, 0, 0))
+        bf = font("bold", 66)
+        label = "फ़ॉलो करें"
+        bw_ = int(bf.getlength(label)) + 120
+        d.rounded_rectangle((W // 2 - bw_ // 2, cy - 60, W // 2 + bw_ // 2, cy + 60), 60, fill=red)
+        d.text((W // 2, cy), label, font=bf, fill="white", anchor="mm")
+        site = self.brand.get("site", "")
+        if site:
+            d.text((W // 2, cy + 140), "पूरी ख़बर: " + site, font=font("semi", 50), fill=(255, 255, 255), anchor="mm", stroke_width=2, stroke_fill=(0, 0, 0))
+        d.text((W // 2, cy + 230), "लाइक • शेयर • कमेंट", font=font("semi", 44), fill=(225, 228, 235), anchor="mm")
+        return im
+
+    # ── data: बड़ा अंक ─────────────────────────────────────────────────────────────
+    def hook_data(self, text: str, idx: int, total: int) -> Image.Image:
+        num = ST.pick_number(text)
+        if not num:
+            self.style = "classic"
+            out = self.hook(text, idx, total)
+            self.style = "data"
+            return out
+        im, d = Slides.base(self, idx, total)
+        n, unit = num
+        y = 820 if self.has_card else 520
+        if self.tag:
+            y = self._pill(d, 48, y, self.tag, 38) + 20
+        room = self.limit - y
+        nsize = 230
+        nf = font("bold", nsize)
+        while (nf.getlength(n) > W - 120 or nsize * 1.08 + 120 + 180 > room) and nsize > 110:
+            nsize -= 10
+            nf = font("bold", nsize)
+        d.text((52, y - nsize * 0.12), n, font=nf, fill=YELLOW_RGB, stroke_width=5, stroke_fill=(0, 0, 0))
+        y += int(nsize * 1.08) + 12
+        if unit:
+            d.text((58, y), unit, font=font("bold", 72), fill="white", stroke_width=2, stroke_fill=(0, 0, 0))
+            y += 108
+        rest = self.limit - y
+        f, lines = fit_height(text, "semi", 56, 40, W - 110, 3, rest, 1.3, 0)
+        for ln in lines:
+            d.text((54, y), ln, font=f, fill=(235, 238, 245))
+            y += int(f.size * 1.3)
+        return im
+
     def end(self, idx: int, total: int) -> Image.Image:
+        if self.style in ("story", "breaking"):
+            return self.end_full(idx, total)
         im, d = self.base(idx, total)
         o = min(0, self.limit - 30 - 1330)  # बैनर हो तो सब थोड़ा ऊपर
         d.text((W // 2, 1030 + o), "पूरी ख़बर पढ़ें", font=font("bold", 88), fill="white", anchor="mm", stroke_width=2, stroke_fill=(0, 0, 0))
@@ -268,7 +437,7 @@ def video_still(path: str, out: str) -> Image.Image | None:
         return None
 
 
-def load_media(items: list[dict], tmp: str) -> list[dict]:
+def load_media(items: list[dict], tmp: str, cw: int = CARD_W, ch: int = CARD_H) -> list[dict]:
     """[{type, path}] → इस्तेमाल लायक सूची: फ़ोटो की 2x कटिंग, क्लिप का still"""
     out = []
     for i, m in enumerate(items):
@@ -280,7 +449,7 @@ def load_media(items: list[dict], tmp: str) -> list[dict]:
                 if img.width < 300:
                     continue
                 src = os.path.join(tmp, f"card{i}.jpg")
-                cover(img, CARD_W * 2, CARD_H * 2).save(src, quality=92)
+                cover(img, min(cw * 2, 2160), min(ch * 2, 2480)).save(src, quality=92)
                 out.append({"type": "image", "src": src, "still": img})
             elif m["type"] == "video":
                 still = video_still(m["path"], os.path.join(tmp, f"still{i}.jpg"))
@@ -390,11 +559,19 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
     durs = durations(job.get("hook", ""), lines, audio_len)
 
     with tempfile.TemporaryDirectory() as tmp:
-        mm = load_media(media or [], tmp)
+        style = ST.choose_style(job, bool(media))
+        full = style in ("story", "breaking")
+        cw, ch, cx, cy = (FULL_W, FULL_H, 0, 0) if full else (CARD_W, CARD_H, CARD_X, CARD_Y)
+        mm = load_media(media or [], tmp, cw, ch)
+        if full and not mm:
+            style, full = "classic", False
+            cw, ch, cx, cy = CARD_W, CARD_H, CARD_X, CARD_Y
         bn = job.get("banner") if isinstance(job.get("banner"), dict) else {}  # पट्टी न हो तो null आता है
         bl = banner_layer(bn, brand, tmp) if bn.get("kind") and (bn.get("path") or bn.get("kind") == "text") else None
         limit = bl["top"] - (LABEL_H if bl and bl["label"] else 0) - 26 if bl else TEXT_LIMIT
-        sl = Slides(brand, bool(mm), job.get("date", ""), job.get("tag", ""), limit)
+        paras = [p.strip() for p in str(job.get("narration") or "").split("\n\n") if p.strip()]
+        use_caps = style == "story" and bool(audio_len) and bool(paras)
+        sl = Slides(brand, bool(mm), job.get("date", ""), job.get("tag", ""), limit, style, use_caps)
         overlays = [sl.hook(job.get("hook", ""), 0, total)]
         overlays += [sl.point(t, i + 1, len(lines), i + 1, total) for i, t in enumerate(lines)]
         overlays.append(sl.end(total - 1, total))
@@ -405,8 +582,13 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
             for i in range(1, n - 1):
                 pick[i] = i % len(mm)
         mask = os.path.join(tmp, "mask.png")
-        mk = Image.new("L", (CARD_W, CARD_H), 0)
-        ImageDraw.Draw(mk).rounded_rectangle((0, 0, CARD_W, CARD_H), 28, fill=255)
+        if full:  # नीचे के 380px धीरे-धीरे पारदर्शी
+            mk = Image.new("L", (cw, ch), 255)
+            for yy in range(ch - 380, ch):
+                ImageDraw.Draw(mk).line([(0, yy), (cw, yy)], fill=int(255 * (ch - yy) / 380))
+        else:
+            mk = Image.new("L", (CARD_W, CARD_H), 0)
+            ImageDraw.Draw(mk).rounded_rectangle((0, 0, CARD_W, CARD_H), 28, fill=255)
         mk.save(mask)
 
         cmd = ["ffmpeg", "-y", "-loglevel", "error"]
@@ -436,19 +618,19 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
                     ic = idx
                     idx += 1
                     z, x, y = (e.replace("{F}", str(frames)) for e in MOTIONS[i % len(MOTIONS)])
-                    fc.append(f"[{ic}:v]zoompan=z='{z}':x='{x}':y='{y}':d={frames}:s={CARD_W}x{CARD_H}:fps={FPS},format=rgba[c{i}]")
+                    fc.append(f"[{ic}:v]zoompan=z='{z}':x='{x}':y='{y}':d={frames}:s={cw}x{ch}:fps={FPS},format=rgba[c{i}]")
                 else:
                     cmd += ["-i", m["src"]]
                     ic = idx
                     idx += 1
-                    fc.append(f"[{ic}:v]scale={CARD_W}:{CARD_H}:force_original_aspect_ratio=increase,crop={CARD_W}:{CARD_H},"
+                    fc.append(f"[{ic}:v]scale={cw}:{ch}:force_original_aspect_ratio=increase,crop={cw}:{ch},"
                               f"fps={FPS},trim=duration={dur:.3f},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration={dur:.3f},"
                               f"trim=duration={dur:.3f},format=rgba[c{i}]")
                 cmd += ["-loop", "1", "-t", f"{dur:.3f}", "-framerate", str(FPS), "-i", mask]
                 im_ = idx
                 idx += 1
                 fc.append(f"[c{i}][{im_}:v]alphamerge[ca{i}]")
-                fc.append(f"[{ib}:v][ca{i}]overlay={CARD_X}:{CARD_Y}:shortest=1[b{i}]")
+                fc.append(f"[{ib}:v][ca{i}]overlay={cx}:{cy}:shortest=1[b{i}]")
                 fc.append(f"[b{i}][o{i}]overlay=0:0:shortest=1,setsar=1,format=yuv420p[v{i}]")
             else:
                 fc.append(f"[{ib}:v][o{i}]overlay=0:0:shortest=1,setsar=1,format=yuv420p[v{i}]")
@@ -469,6 +651,35 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
             off += durs[i - 1] - FADE
             fc.append(f"[{last}][v{i}]xfade=transition=fade:duration={FADE}:offset={off:.3f}[x{i}]")
             last = f"x{i}"
+        if use_caps:  # बोले जा रहे शब्द, आवाज़ के साथ (आवाज़ 0.5 सेकंड बाद शुरू होती है)
+            end_at = video_len - durs[-1] + FADE  # आख़िरी ("फ़ॉलो करें") स्लाइड पर सबटाइटल नहीं
+            chunks = [(a_, min(b_, end_at - 0.05), c_) for a_, b_, c_ in ST.caption_chunks(paras, audio_len, 0.5) if a_ < end_at - 0.3]
+            lst = ST.caption_track(chunks, font, tmp, video_len)
+            if lst:
+                cmd += ["-f", "concat", "-safe", "0", "-i", lst]
+                fc.append(f"[{idx}:v]fps={FPS},format=rgba,trim=duration={video_len:.3f}[cap]")
+                fc.append(f"[{last}][cap]overlay=0:{sl.cap_y - 130}:eof_action=pass[vc]")
+                idx += 1
+                last = "vc"
+        if style == "breaking":  # टिकर-पट्टी (चलती) और "ब्रेकिंग" का टिमटिमाता निशान
+            tk = os.path.join(tmp, "ticker.png")
+            items = [brand.get("name", ""), job.get("tag", ""), brand.get("site", ""), "सच के साथ, सबसे पहले",
+                     "लाइक • शेयर • फ़ॉलो"]
+            one = ST.ticker_png(items, font, sl.color, tk)
+            cmd += ["-loop", "1", "-t", f"{video_len:.3f}", "-framerate", str(FPS), "-i", tk]
+            fc.append(f"[{idx}:v]format=rgba[tk]")
+            fc.append(f"[{last}][tk]overlay=x='-mod(t*150\\,{one})':y={sl.ticker_y}:eof_action=pass[vt]")
+            idx += 1
+            bp = os.path.join(tmp, "blink.png")
+            ST.blink_png(bp, (210, 20, 30))
+            cmd += ["-loop", "1", "-t", f"{video_len:.3f}", "-framerate", str(FPS), "-i", bp]
+            fc.append(f"[{idx}:v]format=rgba[bk]")
+            fc.append(f"[vt][bk]overlay=x=62:y=183:enable='lt(mod(t\\,1)\\,0.55)'[vb]")
+            idx += 1
+            last = "vb"
+        if last != f"x{n - 1}":
+            fc.append(f"[{last}]format=yuv420p[vf]")
+            last = "vf"
         if bl:  # नीचे की पट्टी — पूरे वीडियो में स्थिर (स्लाइड बदलने पर नहीं हिलती)
             bh, by_ = bl["h"], bl["top"]
             if bl["kind"] == "png":
