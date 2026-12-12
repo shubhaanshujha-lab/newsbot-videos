@@ -99,8 +99,8 @@ def caption_chunks(paras: list[str], speech_len: float, start: float) -> list[tu
     return out
 
 
-def caption_png(text: str, font_fn, path: str) -> None:
-    """एक टुकड़ा: बड़े सफ़ेद अक्षर, मोटी काली किनारी; अंक पीले"""
+def caption_png(text: str, font_fn, path: str, hi: int | None = None) -> None:
+    """एक टुकड़ा: बड़े सफ़ेद अक्षर, मोटी काली किनारी; अंक पीले; hi = बोला जा रहा शब्द (पीले डिब्बे में)"""
     im = Image.new("RGBA", (1080, 260), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     size = 84
@@ -118,19 +118,40 @@ def caption_png(text: str, font_fn, path: str) -> None:
     else:
         lines = [text]
         y0 = 130
+    wi = 0
     for li, ln in enumerate(lines):
         lw = f.getlength(ln)
         x = (1080 - lw) / 2
         y = y0 + li * size * 1.25
         for w in ln.split():
-            fill = YELLOW if re.search(r"\d", w) else (255, 255, 255)
-            d.text((x, y), w, font=f, fill=fill, anchor="lm", stroke_width=7, stroke_fill=(0, 0, 0))
+            if hi is not None and wi == hi:
+                ww = f.getlength(w)
+                d.rounded_rectangle((x - 14, y - size * 0.62, x + ww + 14, y + size * 0.58), 16,
+                                    fill=YELLOW, outline=(0, 0, 0), width=5)
+                d.text((x, y), w, font=f, fill=(12, 12, 16), anchor="lm")
+            else:
+                fill = YELLOW if re.search(r"\d", w) else (255, 255, 255)
+                d.text((x, y), w, font=f, fill=fill, anchor="lm", stroke_width=7, stroke_fill=(0, 0, 0))
             x += f.getlength(w + " ")
-    im.save(path)
+            wi += 1
+    im.save(path, compress_level=1)
 
 
-def caption_track(chunks, font_fn, tmp: str, video_len: float) -> str | None:
-    """सारे टुकड़ों की एक PNG-सूची (ffmpeg concat) — एक ही input, बीच के ख़ाली समय में पारदर्शी"""
+def word_times(text: str, a: float, b: float) -> list[tuple[float, float]]:
+    """टुकड़े के भीतर हर शब्द का समय (लंबाई के अनुपात में; अंक लंबे बोले जाते हैं)"""
+    words = text.split()
+    wts = [len(w) + 2 * len(re.findall(r"\d", w)) + 2 for w in words]
+    tot, t, out = sum(wts) or 1, a, []
+    for w in wts:
+        d = (b - a) * w / tot
+        out.append((t, t + d))
+        t += d
+    return out
+
+
+def caption_track(chunks, font_fn, tmp: str, video_len: float, highlight: bool = False) -> str | None:
+    """सारे टुकड़ों की एक PNG-सूची (ffmpeg concat) — एक ही input, बीच के ख़ाली समय में पारदर्शी।
+    highlight: टुकड़े का हर शब्द बोले जाते समय पीले डिब्बे में"""
     if not chunks:
         return None
     blank = os.path.join(tmp, "cap_blank.png")
@@ -142,9 +163,15 @@ def caption_track(chunks, font_fn, tmp: str, video_len: float) -> str | None:
             continue
         if a > t + 0.02:
             rows.append((blank, a - t))
-        p = os.path.join(tmp, f"cap{i}.png")
-        caption_png(text, font_fn, p)
-        rows.append((p, b - a))
+        if highlight and len(text.split()) > 1:
+            for k, (wa, wb) in enumerate(word_times(text, a, b)):
+                p = os.path.join(tmp, f"cap{i}_{k}.png")
+                caption_png(text, font_fn, p, k)
+                rows.append((p, wb - wa))
+        else:
+            p = os.path.join(tmp, f"cap{i}.png")
+            caption_png(text, font_fn, p, 0 if highlight else None)
+            rows.append((p, b - a))
         t = b
     if video_len > t:
         rows.append((blank, video_len - t))

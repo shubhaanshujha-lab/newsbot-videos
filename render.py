@@ -3,11 +3,13 @@ NewsBot वीडियो रेंडरर — 1080x1920 (YouTube Shorts / In
 
 स्लाइड: शुरुआती शीर्षक → 3-5 पंक्तियाँ → "पूरी ख़बर पढ़ें"
 ढाँचे (styles.py): classic (यह), story (बड़ी फ़ोटो + सबटाइटल), breaking (न्यूज़-चैनल जैसा), data (बड़ा अंक)
-पीछे धुंधली फ़ोटो, ऊपर चलती (Ken Burns) फ़ोटो या वीडियो-क्लिप — हर स्लाइड पर अलग; टेक्स्ट हल्के से उभरता है; स्लाइडों के बीच fade।
+पीछे धुंधली फ़ोटो, ऊपर चलती फ़ोटो या वीडियो-क्लिप — हर स्लाइड पर अलग; टेक्स्ट हल्के से उभरता है।
+इफ़ेक्ट (effects.py): अलग-अलग हरकत व ट्रांज़िशन, व्हूश, ऊपर प्रगति-पट्टी, सबटाइटल में बोला शब्द, अंक के नीचे रेखा।
 आवाज़ (narration) हो तो वीडियो उसकी लंबाई के अनुसार; संगीत assets/music.mp3 हो तो धीमा पीछे।
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import subprocess
@@ -17,6 +19,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
 
+import effects as FX
 import styles as ST
 
 W, H = 1080, 1920
@@ -41,6 +44,7 @@ def ensure_fonts() -> None:
             urllib.request.urlretrieve(url, p)
 
 
+@functools.lru_cache(maxsize=256)
 def font(kind: str, size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(str(FONT_DIR / f"{kind}.ttf"), size, layout_engine=ImageFont.Layout.RAQM)
 
@@ -99,6 +103,16 @@ def fit_height(text: str, kind: str, start: int, minimum: int, width: int, max_l
     return f, wrap(text, f, width, fit)
 
 
+def draw_pin(d: ImageDraw.ImageDraw, cx: int, cy: int, size: int, color=(255, 255, 255)) -> None:
+    """नक्शे वाला पिन (गोला + नीचे नोक), बीच में छेद"""
+    r = size * 0.36
+    top = cy - size * 0.5
+    d.ellipse((cx - r, top, cx + r, top + 2 * r), fill=color)
+    d.polygon([(cx - r * 0.86, top + r * 1.45), (cx + r * 0.86, top + r * 1.45), (cx, cy + size * 0.5)], fill=color)
+    hr = r * 0.42
+    d.ellipse((cx - hr, top + r - hr, cx + hr, top + r + hr), fill=(0, 0, 0, 0))
+
+
 def cover(img: Image.Image, w: int, h: int, smart: bool = True) -> Image.Image:
     """भरकर काटना — काफ़ी हिस्सा कटे तो चेहरे बचाकर (सिर न कटे)"""
     r = max(w / img.width, h / img.height)
@@ -130,15 +144,7 @@ BANNER_MIN_H, BANNER_MAX_H = 150, 300
 LABEL_H = 44  # "विज्ञापन" की छोटी पट्टी (पैनल के ठीक ऊपर)
 TEXT_LIMIT = 1800  # बैनर न हो तो टेक्स्ट यहाँ तक जा सकता है
 
-# Ken Burns: हर स्लाइड पर अलग हरकत (ज़ूम-इन, ज़ूम-आउट, बाएँ-दाएँ पैन, कोने की ओर ज़ूम)
-MOTIONS = [
-    ("1+0.18*on/{F}", "(iw-iw/zoom)/2", "(ih-ih/zoom)/2"),          # धीरे ज़ूम-इन
-    ("1.18-0.18*on/{F}", "(iw-iw/zoom)/2", "(ih-ih/zoom)/2"),       # ज़ूम-आउट
-    ("1.15", "(iw-iw/zoom)*on/{F}", "(ih-ih/zoom)/2"),              # बाएँ से दाएँ
-    ("1+0.16*on/{F}", "(iw-iw/zoom)*0.2", "(ih-ih/zoom)*0.3"),      # ऊपर-बाएँ की ओर ज़ूम
-    ("1.15", "(iw-iw/zoom)*(1-on/{F})", "(ih-ih/zoom)/2"),          # दाएँ से बाएँ
-    ("1+0.16*on/{F}", "(iw-iw/zoom)*0.8", "(ih-ih/zoom)*0.7"),      # नीचे-दाएँ की ओर ज़ूम
-]
+MOTIONS = FX.OLD_MOTIONS  # render_long.py (लंबे वीडियो) यही पुरानी हरकतें इस्तेमाल करता है
 
 
 class Slides:
@@ -158,6 +164,7 @@ class Slides:
         self.date = date
         self.tag = tag
         self.has_card = has_card
+        self.mark = None
         self.logo = None
         if brand.get("logo_img") is not None:
             lg = brand["logo_img"].convert("RGBA")
@@ -207,10 +214,7 @@ class Slides:
         im, d = self.base(idx, total)
         y = 840 if self.has_card else 600
         if self.tag:
-            tf = font("bold", 40)
-            tw = int(tf.getlength(self.tag))
-            d.rounded_rectangle((48, y, 48 + tw + 48, y + 70), 35, fill=self.color)
-            d.text((72, y + 35), self.tag, font=tf, fill="white", anchor="lm")
+            self._pill(d, 48, y, self.tag, 40)
             y += 110
         if self.limit < TEXT_LIMIT:
             f, lines = fit_height(text, "bold", 92, 52, W - 110, 6, self.limit - y, 1.32, 0)
@@ -278,11 +282,15 @@ class Slides:
         return im, d
 
     def _pill(self, d, x, y, text, size=40, fill=None):
+        """ज़िले की पट्टी — आगे 📍 जैसा छोटा निशान"""
         tf = font("bold", size)
         tw = int(tf.getlength(text))
-        d.rounded_rectangle((x, y, x + tw + 48, y + size + 30), (size + 30) // 2, fill=fill or self.color)
-        d.text((x + 24, y + (size + 30) // 2), text, font=tf, fill="white", anchor="lm")
-        return y + size + 30
+        h = size + 30
+        pin = int(size * 0.62)
+        d.rounded_rectangle((x, y, x + tw + 48 + pin + 10, y + h), h // 2, fill=fill or self.color)
+        draw_pin(d, x + 22 + pin // 2, y + h // 2, pin)
+        d.text((x + 24 + pin + 10, y + h // 2), text, font=tf, fill="white", anchor="lm")
+        return y + h
 
     def hook_story(self, text: str, idx: int, total: int) -> Image.Image:
         im, d = self.base(idx, total)
@@ -383,7 +391,9 @@ class Slides:
             nsize -= 10
             nf = font("bold", nsize)
         d.text((52, y - nsize * 0.12), n, font=nf, fill=YELLOW_RGB, stroke_width=5, stroke_fill=(0, 0, 0))
-        y += int(nsize * 1.08) + 12
+        bb = d.textbbox((52, y - nsize * 0.12), n, font=nf, stroke_width=5)
+        self.mark = (52, int(bb[3]) + 6, int(bb[2] - 52))  # अंक के नीचे खिंचने वाली रेखा: x, y, चौड़ाई
+        y = max(y + int(nsize * 1.08) + 12, self.mark[1] + 34)
         if unit:
             d.text((58, y), unit, font=font("bold", 72), fill="white", stroke_width=2, stroke_fill=(0, 0, 0))
             y += 108
@@ -560,6 +570,7 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
 
     with tempfile.TemporaryDirectory() as tmp:
         style = ST.choose_style(job, bool(media))
+        lvl, sd = FX.level(job), FX.seed(job)
         full = style in ("story", "breaking")
         cw, ch, cx, cy = (FULL_W, FULL_H, 0, 0) if full else (CARD_W, CARD_H, CARD_X, CARD_Y)
         mm = load_media(media or [], tmp, cw, ch)
@@ -604,6 +615,7 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
                 bg_cache[key] = bp
             op = os.path.join(tmp, f"ov{i}.png")
             ov.save(op)
+            vout = "v0m" if (i == 0 and lvl == "full" and sl.mark) else f"v{i}"
             cmd += ["-loop", "1", "-t", f"{dur:.3f}", "-framerate", str(FPS), "-i", bg_cache[key]]
             ib = idx
             idx += 1
@@ -617,7 +629,7 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
                     cmd += ["-i", m["src"]]
                     ic = idx
                     idx += 1
-                    z, x, y = (e.replace("{F}", str(frames)) for e in MOTIONS[i % len(MOTIONS)])
+                    z, x, y = FX.motion(i, frames, lvl, sd)
                     fc.append(f"[{ic}:v]zoompan=z='{z}':x='{x}':y='{y}':d={frames}:s={cw}x{ch}:fps={FPS},format=rgba[c{i}]")
                 else:
                     cmd += ["-i", m["src"]]
@@ -631,9 +643,19 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
                 idx += 1
                 fc.append(f"[c{i}][{im_}:v]alphamerge[ca{i}]")
                 fc.append(f"[{ib}:v][ca{i}]overlay={cx}:{cy}:shortest=1[b{i}]")
-                fc.append(f"[b{i}][o{i}]overlay=0:0:shortest=1,setsar=1,format=yuv420p[v{i}]")
+                fc.append(f"[b{i}][o{i}]overlay=0:0:shortest=1,setsar=1,format=yuv420p[{vout}]")
             else:
-                fc.append(f"[{ib}:v][o{i}]overlay=0:0:shortest=1,setsar=1,format=yuv420p[v{i}]")
+                fc.append(f"[{ib}:v][o{i}]overlay=0:0:shortest=1,setsar=1,format=yuv420p[{vout}]")
+            if vout != f"v{i}":  # आँकड़ा: बड़े अंक के नीचे रेखा खिंचती है (बाएँ से, धीमी होती हुई)
+                mx, my, mw = sl.mark
+                mp = os.path.join(tmp, "mark.png")
+                mi_ = Image.new("RGBA", (mw, 18), (0, 0, 0, 0))
+                ImageDraw.Draw(mi_).rounded_rectangle((0, 0, mw, 18), 9, fill=sl.color + (255,), outline=(0, 0, 0, 255), width=3)
+                mi_.save(mp)
+                cmd += ["-loop", "1", "-t", f"{dur:.3f}", "-framerate", str(FPS), "-i", mp]
+                k = "min(1\\,max(0\\,(t-0.45)/0.4))"
+                fc.append(f"[{vout}][{idx}:v]overlay=x='{mx}-w+w*{k}*(2-{k})':y={my}:shortest=1,format=yuv420p[v{i}]")
+                idx += 1
 
         audio_inputs = []
         if audio_path:
@@ -644,17 +666,21 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
             cmd += ["-stream_loop", "-1", "-i", music_path]
             audio_inputs.append(("music", idx))
             idx += 1
+        audio_pos = len(cmd)  # व्हूश (ट्रांज़िशन के बाद पता चलते हैं) यहीं जुड़ेंगे
 
         video_len = sum(durs) - (n - 1) * FADE
         last, off = "v0", 0.0
+        trans, whoosh_at = FX.transitions(n, lvl, sd), []
         for i in range(1, n):
             off += durs[i - 1] - FADE
-            fc.append(f"[{last}][v{i}]xfade=transition=fade:duration={FADE}:offset={off:.3f}[x{i}]")
+            fc.append(f"[{last}][v{i}]xfade=transition={trans[i - 1]}:duration={FADE}:offset={off:.3f}[x{i}]")
+            if trans[i - 1] != "fade":
+                whoosh_at.append(off - 0.04)
             last = f"x{i}"
         if use_caps:  # बोले जा रहे शब्द, आवाज़ के साथ (आवाज़ 0.5 सेकंड बाद शुरू होती है)
             end_at = video_len - durs[-1] + FADE  # आख़िरी ("फ़ॉलो करें") स्लाइड पर सबटाइटल नहीं
             chunks = [(a_, min(b_, end_at - 0.05), c_) for a_, b_, c_ in ST.caption_chunks(paras, audio_len, 0.5) if a_ < end_at - 0.3]
-            lst = ST.caption_track(chunks, font, tmp, video_len)
+            lst = ST.caption_track(chunks, font, tmp, video_len, highlight=lvl != "off")
             if lst:
                 cmd += ["-f", "concat", "-safe", "0", "-i", lst]
                 fc.append(f"[{idx}:v]fps={FPS},format=rgba,trim=duration={video_len:.3f}[cap]")
@@ -677,6 +703,18 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
             fc.append(f"[vt][bk]overlay=x=62:y=183:enable='lt(mod(t\\,1)\\,0.55)'[vb]")
             idx += 1
             last = "vb"
+        if lvl != "off":  # ऊपर पतली प्रगति-पट्टी: कितना बाकी है, दिखता रहे
+            pt, pb = os.path.join(tmp, "ptrack.png"), os.path.join(tmp, "pbar.png")
+            Image.new("RGBA", (W, 10), (0, 0, 0, 110)).save(pt)
+            pbar = Image.new("RGBA", (W, 10), sl.color + (255,))
+            ImageDraw.Draw(pbar).rectangle((W - 4, 0, W, 10), fill=(255, 255, 255, 255))
+            pbar.save(pb)
+            cmd += ["-loop", "1", "-t", f"{video_len:.3f}", "-framerate", str(FPS), "-i", pt]
+            cmd += ["-loop", "1", "-t", f"{video_len:.3f}", "-framerate", str(FPS), "-i", pb]
+            fc.append(f"[{last}][{idx}:v]overlay=0:0:eof_action=pass[pg1]")
+            fc.append(f"[pg1][{idx + 1}:v]overlay=x='-w+w*t/{video_len:.3f}':y=0:eof_action=pass[pg2]")
+            idx += 2
+            last = "pg2"
         if last != f"x{n - 1}":
             fc.append(f"[{last}]format=yuv420p[vf]")
             last = "vf"
@@ -711,19 +749,30 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
                 last = "bl"
             fc.append(f"[{last}]format=yuv420p[bfin]")
             last = "bfin"
+        if whoosh_at:
+            wav = FX.sfx_track(os.path.join(tmp, "whoosh.wav"), whoosh_at, video_len, sd, 0.09 if audio_path else 0.12)
+            cmd[audio_pos:audio_pos] = ["-i", wav]
+            # input की गिनती: व्हूश बीच में जुड़ा, इसलिए उसके बाद वाले सारे input एक आगे खिसके
+            wi = sum(1 for a_ in cmd[:audio_pos] if a_ == "-i")
+            fc = [shift_inputs(f, wi) for f in fc]
+            audio_inputs.append(("sfx", wi))
+            idx += 1
         if audio_inputs:
             parts = []
             for kind, ai in audio_inputs:
                 if kind == "voice":
                     fc.append(f"[{ai}:a]adelay=500|500,volume=1.0,aresample=44100[av]")
                     parts.append("[av]")
+                elif kind == "sfx":
+                    fc.append(f"[{ai}:a]atrim=0:{video_len:.3f},aresample=44100[ax]")
+                    parts.append("[ax]")
                 else:
                     level = {"low": 0.6, "medium": 1.0, "high": 1.5}.get(str(brand.get("music_level", "medium")), 1.0)
                     vol = (0.10 if audio_path else 0.5) * level
                     fc.append(f"[{ai}:a]volume={vol},atrim=0:{video_len:.3f},afade=t=out:st={max(0, video_len - 1.5):.3f}:d=1.5,aresample=44100[am]")
                     parts.append("[am]")
-            if len(parts) == 2:
-                fc.append(f"{parts[0]}{parts[1]}amix=inputs=2:duration=longest:normalize=0[aout]")
+            if len(parts) >= 2:
+                fc.append(f"{''.join(parts)}amix=inputs={len(parts)}:duration=longest:normalize=0[aout]")
             else:
                 fc.append(f"{parts[0]}anull[aout]")
             amap = ["-map", "[aout]", "-c:a", "aac", "-b:a", "128k"]
@@ -738,6 +787,12 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
                 "-pix_fmt", "yuv420p", "-movflags", "+faststart", out_path]
         subprocess.run(cmd, check=True)
     return video_len
+
+
+def shift_inputs(f: str, at: int) -> str:
+    """filter में "[N:v]"/"[N:a]" — N >= at हो तो N+1 (बीच में नया input जुड़ने पर)"""
+    import re as _re
+    return _re.sub(r"\[(\d+):([av])\]", lambda m: f"[{int(m.group(1)) + (1 if int(m.group(1)) >= at else 0)}:{m.group(2)}]", f)
 
 
 def has_audio(path: str) -> bool:
