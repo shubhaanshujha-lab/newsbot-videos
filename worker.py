@@ -269,7 +269,7 @@ def main() -> int:
                         kind = "video" if m.get("type") == "video" else "image"
                         mp = os.path.join(tmp, f"m{vid}_{k}" + (".mp4" if kind == "video" else ""))
                         if download(m.get("url", ""), mp, 50 if kind == "video" else 15):
-                            media.append({"type": kind, "path": mp})
+                            media.append({"type": kind, "path": mp, "sym": bool(m.get("symbolic"))})
                     # नीचे की पट्टी (बैनर) — एक ही बैनर कई Shorts में हो तो एक बार ही डाउनलोड
                     bn = it.get("banner") if isinstance(it.get("banner"), dict) else None
                     if bn and bn.get("kind") in ("image", "video"):

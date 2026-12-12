@@ -447,6 +447,18 @@ def video_still(path: str, out: str) -> Image.Image | None:
         return None
 
 
+def sym_label(ov: Image.Image, right: int, top: int) -> Image.Image:
+    """फ़ोटो पर ऊपर दाईं ओर "प्रतीकात्मक चित्र" """
+    ov = ov.copy()
+    d = ImageDraw.Draw(ov)
+    f = font("semi", 30)
+    text = "प्रतीकात्मक चित्र"
+    tw = int(f.getlength(text)) + 36
+    d.rounded_rectangle((right - tw, top, right, top + 52), 14, fill=(0, 0, 0, 165))
+    d.text((right - tw // 2, top + 27), text, font=f, fill=(255, 255, 255, 240), anchor="mm")
+    return ov
+
+
 def load_media(items: list[dict], tmp: str, cw: int = CARD_W, ch: int = CARD_H) -> list[dict]:
     """[{type, path}] → इस्तेमाल लायक सूची: फ़ोटो की 2x कटिंग, क्लिप का still"""
     out = []
@@ -460,7 +472,7 @@ def load_media(items: list[dict], tmp: str, cw: int = CARD_W, ch: int = CARD_H) 
                     continue
                 src = os.path.join(tmp, f"card{i}.jpg")
                 cover(img, min(cw * 2, 2160), min(ch * 2, 2480)).save(src, quality=92)
-                out.append({"type": "image", "src": src, "still": img})
+                out.append({"type": "image", "src": src, "still": img, "sym": bool(m.get("sym"))})
             elif m["type"] == "video":
                 still = video_still(m["path"], os.path.join(tmp, f"still{i}.jpg"))
                 if still is not None:
@@ -562,7 +574,7 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
         except Exception:  # noqa: BLE001
             pass
     if not media and photo_path:
-        media = [{"type": "image", "path": photo_path}]
+        media = [{"type": "image", "path": photo_path, "sym": bool(job.get("symbolic"))}]
     lines = [l for l in job.get("lines", []) if l.strip()][:6]
     total = len(lines) + 2
     audio_len = probe_duration(audio_path) if audio_path else None
@@ -614,6 +626,8 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
                 sl.background(m["still"] if m else None).save(bp)
                 bg_cache[key] = bp
             op = os.path.join(tmp, f"ov{i}.png")
+            if m and m.get("sym"):  # स्टॉक/सार्वजनिक फ़ोटो: साफ़ लिखा रहे कि यह असली घटना की नहीं
+                ov = sym_label(ov, cx + cw - 22, max(cy + 22, 290))
             ov.save(op)
             vout = "v0m" if (i == 0 and lvl == "full" and sl.mark) else f"v{i}"
             cmd += ["-loop", "1", "-t", f"{dur:.3f}", "-framerate", str(FPS), "-i", bg_cache[key]]
