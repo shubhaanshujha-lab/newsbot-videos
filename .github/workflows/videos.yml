@@ -22,13 +22,30 @@ jobs:
           python-version: "3.12"
           cache: pip   # Python पैकेज हर बार दोबारा डाउनलोड नहीं
 
+      - name: Runner image version
+        id: img
+        run: echo "v=${ImageOS}-${ImageVersion}" >> "$GITHUB_OUTPUT"
+
+      # ffmpeg के .deb पैकेज cache में: हर बार apt-get update और डाउनलोड नहीं (मिनट बचें)
+      - uses: actions/cache@v4
+        with:
+          path: ~/debs
+          key: ffmpeg-debs-${{ steps.img.outputs.v }}-v1
+
       - name: Install ffmpeg and Hindi text shaping
         run: |
-          # पहले से हों तो कुछ नहीं (apt-get update में ही कई सेकंड जाते हैं)
-          if ! command -v ffmpeg >/dev/null 2>&1 || ! dpkg -s libraqm0 >/dev/null 2>&1; then
-            sudo apt-get update -q
-            sudo apt-get install -y -q --no-install-recommends ffmpeg libraqm0
+          # पहले से हों तो कुछ नहीं
+          if command -v ffmpeg >/dev/null 2>&1 && dpkg -s libraqm0 >/dev/null 2>&1; then exit 0; fi
+          sudo rm -f /var/lib/man-db/auto-update   # man-db की धीमी सूची-बनावट बंद
+          if ls ~/debs/*.deb >/dev/null 2>&1 && sudo dpkg -i ~/debs/*.deb >/dev/null; then
+            echo "ffmpeg cache से लगा"
+            exit 0
           fi
+          echo "cache नहीं मिला, apt से"
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends --download-only ffmpeg libraqm0
+          rm -rf ~/debs && mkdir -p ~/debs && cp /var/cache/apt/archives/*.deb ~/debs/ || true
+          sudo apt-get install -y -q -f --no-install-recommends ffmpeg libraqm0
 
       - name: Install Python packages
         run: pip install -q -r requirements.txt
