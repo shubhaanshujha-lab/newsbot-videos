@@ -13,7 +13,7 @@ import re
 
 from PIL import Image, ImageDraw
 
-STYLES = ("classic", "story", "breaking", "data")
+STYLES = ("classic", "story", "breaking", "data", "anchor")
 YELLOW = (255, 214, 0)
 
 # ब्रेकिंग वाली ख़बरें: कार्रवाई, अपराध, हादसा
@@ -48,7 +48,7 @@ def pick_number(text: str) -> tuple[str, str] | None:
 def choose_style(job: dict, has_media: bool) -> str:
     want = str(job.get("template") or "auto")
     if want in STYLES:
-        return want if (has_media or want in ("classic", "data")) else "classic"
+        return want if (has_media or want in ("classic", "data", "anchor")) else "classic"
     hook = str(job.get("hook", ""))
     if has_media and ACTION_RE.search(hook + " " + " ".join(job.get("lines", [])[:1])):
         return "breaking"

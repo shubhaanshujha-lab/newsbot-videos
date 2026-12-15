@@ -2,7 +2,7 @@
 NewsBot वीडियो रेंडरर — 1080x1920 (YouTube Shorts / Instagram Reels / WhatsApp Status)
 
 स्लाइड: शुरुआती शीर्षक → 3-5 पंक्तियाँ → "पूरी ख़बर पढ़ें"
-ढाँचे (styles.py): classic (यह), story (बड़ी फ़ोटो + सबटाइटल), breaking (न्यूज़-चैनल जैसा), data (बड़ा अंक)
+ढाँचे (styles.py): classic (यह), story (बड़ी फ़ोटो + सबटाइटल), breaking (न्यूज़-चैनल जैसा), data (बड़ा अंक), anchor (anchor.py)
 पीछे धुंधली फ़ोटो, ऊपर चलती फ़ोटो या वीडियो-क्लिप — हर स्लाइड पर अलग; टेक्स्ट हल्के से उभरता है।
 इफ़ेक्ट (effects.py): अलग-अलग हरकत व ट्रांज़िशन, व्हूश, ऊपर प्रगति-पट्टी, सबटाइटल में बोला शब्द, अंक के नीचे रेखा।
 आवाज़ (narration) हो तो वीडियो उसकी लंबाई के अनुसार; संगीत assets/music.mp3 हो तो धीमा पीछे।
@@ -19,6 +19,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
 
+import anchor as AN
 import effects as FX
 import styles as ST
 
@@ -582,6 +583,11 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
 
     with tempfile.TemporaryDirectory() as tmp:
         style = ST.choose_style(job, bool(media))
+        if style == "anchor" and not AN.available():  # एंकर-क्लिप न हो तो सामान्य ढाँचा
+            style = "story" if media else "classic"
+        if style == "anchor":  # स्टूडियो में AI एंकर (anchor.py)
+            return AN.render_anchor(job, brand, out_path, audio_path, music_path, crf,
+                                    load_media(media or [], tmp, AN.BOX_W, AN.BOX_H), lines, durs, tmp, font)
         lvl, sd = FX.level(job), FX.seed(job)
         full = style in ("story", "breaking")
         cw, ch, cx, cy = (FULL_W, FULL_H, 0, 0) if full else (CARD_W, CARD_H, CARD_X, CARD_Y)
