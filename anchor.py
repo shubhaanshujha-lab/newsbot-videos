@@ -25,6 +25,9 @@ BOX_X, BOX_Y, BOX_W, BOX_H = 90, 104, 900, 506
 LOGO_CY, LOGO_MAX_W, LOGO_MAX_H = 1272, 640, 170
 LT_Y = 1468          # शीर्षक-पट्टी का ऊपरी किनारा
 TICKER_Y = 1772
+# विज्ञापन/सूचना-पट्टी (डैशबोर्ड/Telegram "बैनर"): डेस्क पर, शीर्षक-पट्टी के ठीक ऊपर; हो तो डेस्क का लोगो नहीं दिखता
+BANNER_BOTTOM = LT_Y - 14
+BANNER_MIN_H, BANNER_MAX_H = 130, 240
 
 
 def clips() -> list[str]:
@@ -153,9 +156,10 @@ def _wall_card(text: str, brand: dict, font_fn, color, path: str) -> None:
 
 
 def render_anchor(job: dict, brand: dict, out_path: str, audio_path: str | None, music_path: str | None,
-                  crf: int, mm: list[dict], lines: list[str], durs: list[float], tmp: str, font_fn) -> float:
-    """mm = load_media() की सूची; durs = [शीर्षक, पंक्तियाँ…, अंत]"""
-    from render import hex_rgb, probe_duration  # noqa: F401
+                  crf: int, mm: list[dict], lines: list[str], durs: list[float], tmp: str, font_fn,
+                  bl: dict | None = None) -> float:
+    """mm = load_media() की सूची; durs = [शीर्षक, पंक्तियाँ…, अंत]; bl = render.banner_layer() की पट्टी (न हो तो None)"""
+    from render import hex_rgb, overlay_banner, probe_duration  # noqa: F401
     color = hex_rgb(brand.get("color", "#c0392b"))
     hook = str(job.get("hook", ""))
     n = len(durs)
@@ -212,11 +216,14 @@ def render_anchor(job: dict, brand: dict, out_path: str, audio_path: str | None,
     _logo_png(brand, font_fn, lp)
     _static_png(brand, job, font_fn, color, st, sym)
     last = "s1"
-    for k, (p, xy) in enumerate(((fr, "0:0"), (lp, f"0:{LOGO_CY - 150}"), (st, "0:0"))):
+    layers = ((fr, "0:0"), (st, "0:0")) if bl else ((fr, "0:0"), (lp, f"0:{LOGO_CY - 150}"), (st, "0:0"))
+    for k, (p, xy) in enumerate(layers):
         cmd += ["-loop", "1", "-t", f"{video_len:.3f}", "-framerate", str(FPS), "-i", p]
         fc.append(f"[{last}][{idx}:v]overlay={xy}:eof_action=pass[sx{k}]")
         last = f"sx{k}"
         idx += 1
+    if bl:  # पट्टी पूरे वीडियो में स्थिर
+        idx, last = overlay_banner(cmd, fc, idx, last, bl, video_len, tmp, (W - bl["w"]) // 2, FPS)
     # 4. शीर्षक-पट्टी — हर स्लाइड पर बदलती (नीचे से उभरे)
     t0 = 0.0
     for i, (txt, k) in enumerate(zip(texts, kick)):

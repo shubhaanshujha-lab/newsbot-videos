@@ -19,7 +19,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
 
-from render import (FPS, MOTIONS, cover, ensure_fonts, fit_text, font, hex_rgb, probe_duration, video_still, wrap)
+from render import (FPS, LABEL_H, MOTIONS, banner_layer, cover, ensure_fonts, fit_text, font, hex_rgb, overlay_banner,
+                    probe_duration, video_still, wrap)
 
 LW, LH = 1920, 1080
 CW, CH, CX, CY = 1120, 630, 64, 240          # ख़बर की फ़ोटो/क्लिप का कार्ड
@@ -28,6 +29,8 @@ PW = LW - PX - 64
 SUB_FADE = 0.45                               # एक ख़बर के भीतर फ़ोटो बदलने का fade
 SEG_FADE = 0.7                                # ख़बरों के बीच का बदलाव
 FF = ["ffmpeg", "-y", "-loglevel", "error"]
+# विज्ञापन/सूचना-पट्टी (डैशबोर्ड/Telegram "बैनर"): नीचे पूरी चौड़ाई में, फ़ोटो-कार्ड (y 870 तक) के नीचे; तब वेबसाइट वाली पट्टी नहीं
+LBN_W, LBN_MIN_H, LBN_MAX_H, LBN_BOTTOM = LW - 128, 100, 180, LH - 20
 
 
 def tc(sec: float) -> str:
@@ -40,6 +43,8 @@ class Look:
 
     def __init__(self, brand: dict, date: str):
         self.brand, self.date = brand, date
+        self.text_bottom = LH - 96  # पाठ यहाँ तक; पट्टी हो तो उसके ऊपर तक
+        self.has_banner = False
         self.color = hex_rgb(brand.get("color", ""))
         self.logo = None
         if brand.get("logo_img") is not None:
@@ -76,6 +81,8 @@ class Look:
         d.text((LW - 64, 56), self.date, font=font("reg", 34), fill=(225, 228, 235), anchor="rm")
         d.rectangle((0, 110, LW, 116), fill=self.color)
         site = self.brand.get("site", "")
+        if self.has_banner:  # नीचे विज्ञापन-पट्टी आएगी
+            return im, d
         d.rectangle((0, LH - 70, LW, LH), fill=(10, 12, 18, 225))
         d.rectangle((0, LH - 70, 300, LH), fill=self.color)
         d.text((150, LH - 35), "ताज़ा ख़बरें", font=font("bold", 34), fill="white", anchor="mm")
@@ -113,7 +120,7 @@ def story_overlay(look: Look, st: dict, n: int, of: int, upto: int, wide: bool =
     for p in (st.get("points") or [])[:upto]:
         pl = wrap(p, pf, PW - 44, 3)
         box_h = len(pl) * lh + 26
-        if y + box_h > LH - 96:
+        if y + box_h > look.text_bottom:
             break
         card = Image.new("RGBA", (PW, box_h), (0, 0, 0, 0))
         ImageDraw.Draw(card).rounded_rectangle((0, 0, PW, box_h), 16, fill=(255, 255, 255, 232))
@@ -139,7 +146,7 @@ def intro_overlay(look: Look, title: str, heads: list[str]) -> Image.Image:
     hf = font("semi", 31)
     for i, h in enumerate(heads[:7], 1):
         hl = wrap(h, hf, PW - 56, 1)
-        if y + 52 > LH - 96:
+        if y + 52 > look.text_bottom:
             break
         d.rounded_rectangle((PX, y + 4, PX + 40, y + 44), 10, fill=look.color)
         d.text((PX + 20, y + 24), str(i), font=font("bold", 28), fill="white", anchor="mm")
@@ -249,6 +256,13 @@ def render_bulletin(job: dict, brand: dict, out_path: str, music_path: str | Non
     look = Look(brand, job.get("date", ""))
     stories = job["stories"]
     with tempfile.TemporaryDirectory() as tmp:
+        bn = job.get("banner") if isinstance(job.get("banner"), dict) else {}
+        bl = None
+        if bn.get("kind") and (bn.get("path") or bn.get("kind") == "text"):
+            bl = banner_layer(bn, brand, tmp, LBN_W, LBN_MIN_H, LBN_MAX_H, LBN_BOTTOM)
+        if bl:
+            look.has_banner = True
+            look.text_bottom = bl["top"] - (LABEL_H if bl["label"] else 0) - 20
         mask = os.path.join(tmp, "mask.png")
         mk = Image.new("L", (CW, CH), 0)
         ImageDraw.Draw(mk).rounded_rectangle((0, 0, CW, CH), 26, fill=255)
@@ -299,13 +313,15 @@ def render_bulletin(job: dict, brand: dict, out_path: str, music_path: str | Non
         segs.append({"path": p, "dur": render_segment([{"bg": bg, "ov": ov, "media": None, "dur": odur, "motion": 0}], p, tmp, mask, crf),
                      "audio": ot.get("audio_path"), "label": "समापन"})
 
-        total, chapters = join_segments(segs, out_path, music_path, brand, crf, SEG_FADE, "slideleft", (LW, LH), tmp, own_audio=False)
+        total, chapters = join_segments(segs, out_path, music_path, brand, crf, SEG_FADE, "slideleft", (LW, LH), tmp,
+                                        own_audio=False, banner=bl)
         return total, chapters
 
 
 def join_segments(segs: list[dict], out_path: str, music_path: str | None, brand: dict, crf: int, fade: float,
-                  transition: str, size: tuple[int, int], tmp: str, own_audio: bool) -> tuple[float, str]:
-    """हिस्सों को xfade से जोड़ें। own_audio=True: हर हिस्से की अपनी आवाज़ (शॉर्ट्स); False: अलग mp3 फ़ाइलें"""
+                  transition: str, size: tuple[int, int], tmp: str, own_audio: bool, banner: dict | None = None) -> tuple[float, str]:
+    """हिस्सों को xfade से जोड़ें। own_audio=True: हर हिस्से की अपनी आवाज़ (शॉर्ट्स); False: अलग mp3 फ़ाइलें
+    banner = render.banner_layer() की पट्टी — पूरे वीडियो पर नीचे स्थिर"""
     w, h = size
     cmd, fc, idx = list(FF), [], 0
     starts, off = [], 0.0
@@ -323,6 +339,8 @@ def join_segments(segs: list[dict], out_path: str, music_path: str | None, brand
     for i in range(1, len(segs)):
         fc.append(f"[{last}][s{i}]xfade=transition={transition}:duration={fade}:offset={starts[i]:.3f}[j{i}]")
         last = f"j{i}"
+    if banner:
+        idx, last = overlay_banner(cmd, fc, idx, last, banner, total, tmp, (w - banner["w"]) // 2, FPS)
     parts = []
     for i, s in enumerate(segs):
         if own_audio:

@@ -108,6 +108,10 @@ def make_long(inst: dict, job: dict, brand: dict, music: str | None, tmp: str) -
                 if download(part["audio"], p, 20):
                     part["audio_path"] = p
         fetch_audio(job.get("intro"), "intro")
+        bn = job.get("banner") if isinstance(job.get("banner"), dict) else None
+        if bn and bn.get("kind") in ("image", "video"):  # नीचे की पट्टी (बैनर)
+            bp = os.path.join(tmp, f"L{lid}_banner" + (".mp4" if bn["kind"] == "video" else ""))
+            bn["path"] = bp if download(str(bn.get("url", "")), bp, 30 if bn["kind"] == "video" else 10) else ""
         fetch_audio(job.get("outro"), "outro")
         for n, st in enumerate(job.get("stories") or []):
             fetch_audio(st, f"s{n}")
