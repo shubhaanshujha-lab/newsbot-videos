@@ -275,15 +275,17 @@ def main() -> int:
                         if download(m.get("url", ""), mp, 50 if kind == "video" else 15):
                             media.append({"type": kind, "path": mp, "sym": bool(m.get("symbolic"))})
                     # नीचे की पट्टी (बैनर) — एक ही बैनर कई Shorts में हो तो एक बार ही डाउनलोड
-                    bn = it.get("banner") if isinstance(it.get("banner"), dict) else None
-                    if bn and bn.get("kind") in ("image", "video"):
+                    bl_ = it.get("banners") if isinstance(it.get("banners"), list) and it.get("banners") else [it.get("banner")]
+                    for bn in bl_[:3]:  # कई पट्टियाँ हों तो सब (बारी-बारी लगेंगी)
+                        if not (isinstance(bn, dict) and bn.get("kind") in ("image", "video")):
+                            continue
                         u = str(bn.get("url", ""))
                         if u not in banner_cache:
                             bp = os.path.join(tmp, f"banner{len(banner_cache)}" + (".mp4" if bn["kind"] == "video" else ""))
                             banner_cache[u] = bp if download(u, bp, 30 if bn["kind"] == "video" else 10) else ""
                         bn["path"] = banner_cache[u]
                         if not bn["path"]:
-                            log(f"[{name}] #{vid} बैनर फ़ाइल नहीं मिली — बिना पट्टी के")
+                            log(f"[{name}] #{vid} बैनर फ़ाइल नहीं मिली — उसके बिना")
                     secs = render(it, brand, out, photo if has_photo else None, audio if has_audio else None, music,
                                   media=media or None)
                     intro = it.get("intro") or {}

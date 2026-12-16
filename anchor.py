@@ -157,9 +157,9 @@ def _wall_card(text: str, brand: dict, font_fn, color, path: str) -> None:
 
 def render_anchor(job: dict, brand: dict, out_path: str, audio_path: str | None, music_path: str | None,
                   crf: int, mm: list[dict], lines: list[str], durs: list[float], tmp: str, font_fn,
-                  bl: dict | None = None) -> float:
+                  bl=None) -> float:
     """mm = load_media() की सूची; durs = [शीर्षक, पंक्तियाँ…, अंत]; bl = render.banner_layer() की पट्टी (न हो तो None)"""
-    from render import hex_rgb, overlay_banner, probe_duration  # noqa: F401
+    from render import hex_rgb, overlay_banners, probe_duration  # noqa: F401
     color = hex_rgb(brand.get("color", "#c0392b"))
     hook = str(job.get("hook", ""))
     n = len(durs)
@@ -222,8 +222,8 @@ def render_anchor(job: dict, brand: dict, out_path: str, audio_path: str | None,
         fc.append(f"[{last}][{idx}:v]overlay={xy}:eof_action=pass[sx{k}]")
         last = f"sx{k}"
         idx += 1
-    if bl:  # पट्टी पूरे वीडियो में स्थिर
-        idx, last = overlay_banner(cmd, fc, idx, last, bl, video_len, tmp, (W - bl["w"]) // 2, FPS)
+    if bl:  # पट्टी (एक हो तो पूरे वीडियो में स्थिर, कई हों तो बारी-बारी)
+        idx, last = overlay_banners(cmd, fc, idx, last, bl, video_len, tmp, lambda b: (W - b["w"]) // 2, FPS)
     # 4. शीर्षक-पट्टी — हर स्लाइड पर बदलती (नीचे से उभरे)
     t0 = 0.0
     for i, (txt, k) in enumerate(zip(texts, kick)):
