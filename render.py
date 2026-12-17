@@ -648,7 +648,7 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
     total = len(lines) + 2
     audio_len = probe_duration(audio_path) if audio_path else None
     durs = durations(job.get("hook", ""), lines, audio_len)
-    if str(job.get("template") or "") == "flat2d":   # फ्लैट 2D एक्सप्लेनर (flat2d_news.py)
+    if str(job.get("template") or "").startswith("flat2d"):   # फ्लैट 2D एक्सप्लेनर (flat2d_news.py)
         import flat2d_news as F2
         return F2.render_flat2d(job, brand, out_path, audio_path, music_path, durs, crf)
 

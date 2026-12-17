@@ -180,6 +180,7 @@ const shapeS=(m,x,y,s)=>D.art?artG(x,y,s*0.8):`<g transform="translate(${x} ${y}
 const artG=(x,y,k)=>`<g transform="translate(${x} ${y}) scale(${k})"><circle r="168" fill="${C.sand}" opacity="0.6"/>${D.art}</g>`;
 const shape=(m,x,y)=>D.art?artG(x,y,1.2):(MOT[m]||MOT.news)(x,y);
 // ---- दृश्य-निर्माण: हर तत्व [शुरू-सेकंड, प्रभाव, svg] ----
+const NUMB=(n,x,y)=>`<g><circle cx="${x}" cy="${y}" r="58" fill="${C.c1}" ${stroke}/>${T(x,y+26,String(n),76,'#fff')}</g>`;
 function build(){
  const sc=D.sc, els=[], i=D.i, hl=sc.headline||'', bl=(sc.bullets||[]).filter(Boolean).slice(0,3);
  const [L,fs]=fitLines(hl,sc.kind==='title'?96:76,620,sc.kind==='title'?3:2,44);
@@ -198,11 +199,22 @@ function build(){
   const [ll,ls]=fitLines(lb,48,600,2,32);
   els.push([1.1,'rise',LINES(360,690,ll,ls,C.ink,ls*1.2)]);
   els.push([1.6,'pop',shape(m,360,930)]);
- } else if(sc.kind==='news'){
+  } else if(sc.kind==='myth'){
+  const dv=/[\u0900-\u097F]/.test(hl), LM=dv?'मिथक':'MYTH', LT=dv?'सच':'FACT';
+  const [ml,ms]=fitLines(hl,54,560,3,34), [tl,ts]=fitLines(bl[0]||'',52,560,3,34);
+  const iconX=(cx,cy)=>`<path d="M${cx-17} ${cy-17} L${cx+17} ${cy+17} M${cx+17} ${cy-17} L${cx-17} ${cy+17}" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round"/>`;
+  const iconOK=(cx,cy)=>`<path d="M${cx-22} ${cy} l16 18 l30 -36" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>`;
+  els.push([0,'pop',`<g><rect x="40" y="130" width="640" height="400" rx="34" fill="#fff" ${stroke}/><path d="M40 164 a34 34 0 0 1 34 -34 H646 a34 34 0 0 1 34 34 V214 H40Z" fill="#C0392B" ${stroke}/>${iconX(110,172)}${T(380,190,LM,48,'#fff')}</g>`]);
+  els.push([0.35,'rise',LINES(360,325,ml,ms,B.title,ms*1.22)]);
+  els.push([2.3,'pop',`<g><rect x="40" y="580" width="640" height="440" rx="34" fill="#fff" ${stroke}/><path d="M40 614 a34 34 0 0 1 34 -34 H646 a34 34 0 0 1 34 34 V664 H40Z" fill="#2E7D4F" ${stroke}/>${iconOK(110,622)}${T(380,640,LT,48,'#fff')}</g>`]);
+  els.push([2.6,'rise',LINES(360,775,tl,ts,B.title,ts*1.22)]);
+} else if(sc.kind==='news'){
   const [nl,ns]=fitLines(hl,64,620,5,38);const lh=ns*1.28;
-  if(D.meta)els.push([0,'fade',pill(360,176,Math.min(640,60+D.meta.length*22),D.meta,C.c2,'#fff',30)]);
-  els.push([0.15,'rise',LINES(360,290,nl,ns,B.title,lh)]);
-  const my=Math.min(980,290+nl.length*lh+190);
+  const oy=sc.num?120:0;
+  if(sc.num)els.push([0,'pop',NUMB(sc.num,360,200)]);
+  if(D.meta&&!sc.num)els.push([0,'fade',pill(360,176,Math.min(640,60+D.meta.length*22),D.meta,C.c2,'#fff',30)]);
+  els.push([0.15,'rise',LINES(360,290+oy,nl,ns,B.title,lh)]);
+  const my=Math.min(1000,290+oy+nl.length*lh+190);
   els.push([0.7,'pop',shapeS(m,360,my+30,1.3)]);
   els.push([0.9,'rise',person(120,1060,C.c3,1.2)]);els.push([1.1,'rise',person(600,1060,C.c4,1.2)]);
  } else if(sc.kind==='quote'){
@@ -343,12 +355,24 @@ def render_flat2d(job: dict, brand: dict, out_path: str, audio_path, music_path,
     meta = " · ".join(x for x in (str(job.get("tag") or "").strip(), str(job.get("date") or "").strip()) if x)
     scenes = [{"kind": "title", "headline": str(job.get("hook") or ""), "bullets": [meta] if meta else [], "narration": ""}]
     ctx = str(job.get("hook") or "")
-    scenes += [{"kind": "news", "headline": l, "meta": meta, "narration": "", "ctx": ctx} for l in lines]
+    tpl = str(job.get("template") or "")
+    import re as _re
+    def _strip_lab(t):
+        return _re.sub(r"^\s*(मिथक|सच|myth|fact)\s*[:：\-–]\s*", "", t.strip(), flags=_re.I)
+    for k, l in enumerate(lines):
+        if tpl == "flat2d_myth" and "|" in l:   # "मिथक | सच" जोड़ी वाली पंक्ति
+            a, b = l.split("|", 1)
+            scenes.append({"kind": "myth", "headline": _strip_lab(a), "bullets": [_strip_lab(b)], "narration": "", "ctx": ctx})
+        else:
+            sc_ = {"kind": "news", "headline": l, "meta": meta, "narration": "", "ctx": ctx}
+            if tpl == "flat2d_list3" and k < 3:
+                sc_["num"] = k + 1
+            scenes.append(sc_)
     scenes.append({"kind": "outro", "headline": "", "bullets": [], "narration": ""})
     # हर पंक्ति के अर्थ से मेल खाता चित्र (AI कुंजी हो तो); वरना मानक आइकन
     try:
         import illustrate
-        _art = illustrate.scene_art([{"text": "" if sc["kind"] == "outro" else sc["headline"]} for sc in scenes], str(job.get("hook") or ""))
+        _art = illustrate.scene_art([{"text": "" if sc["kind"] == "outro" else (sc["headline"] + (" — " + sc["bullets"][0] if sc.get("bullets") and sc["kind"] == "myth" else ""))} for sc in scenes], str(job.get("hook") or ""))
         for sc, a in zip(scenes, _art):
             if a:
                 sc["art"] = a
