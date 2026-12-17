@@ -13,7 +13,7 @@ import re
 
 from PIL import Image, ImageDraw
 
-STYLES = ("classic", "story", "breaking", "data", "anchor")
+STYLES = ("classic", "story", "breaking", "data", "anchor")   # (flat2d: render.py में अलग से)
 YELLOW = (255, 214, 0)
 
 # ब्रेकिंग वाली ख़बरें: कार्रवाई, अपराध, हादसा
