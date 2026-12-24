@@ -12,6 +12,6 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install requests pillow
-      - run: python tools/qa_gemini.py
+      - run: python tools/qa_gemini_dbg.py
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
