@@ -74,9 +74,11 @@ def _ask_free(system: str, prompt: str, log=print) -> dict:
         if raw:
             return raw
     if _cf_ok():
-        for m in ("@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct"):
+        # Mistral Small पहले: अच्छा JSON, और llama-3.3-70b से लगभग चौथाई खर्च
+        for m in ("@cf/mistralai/mistral-small-3.1-24b-instruct", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"):
             try:
                 res = _cf_run(m, {"messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}], "max_tokens": 3000})
+                imgguard.STATS["units"] += float((res.get("usage") or {}).get("neurons") or 0)
                 raw = res.get("response")
                 raw = raw if isinstance(raw, dict) else _json_from(str(raw))
                 if raw:
@@ -434,22 +436,27 @@ def render_news(job: dict, brand: dict, out_path: str, audio_path, music_path, d
     global PROMPT_SYSTEM
     base_sys = PROMPT_SYSTEM
     PROMPT_SYSTEM = base_sys + "\n" + NEWS_NOTE
+    imgguard.reset()
+    body = [i for i, sc in enumerate(scenes) if sc["kind"] != "outro"]
+    fresh = {body[k] for k in imgguard.slots(len(body))}   # किन दृश्यों को नया चित्र (बाक़ी पिछले का नया रूप)
     try:
-        vis = visual_prompts(texts, str(job.get("hook") or ""), print)
+        vis = visual_prompts([t if i in fresh else "" for i, t in enumerate(texts)], str(job.get("hook") or ""), print)
     finally:
         PROMPT_SYSTEM = base_sys
-    imgguard.reset()
     with tempfile.TemporaryDirectory() as tmp:
         bgs, last, src = [], None, {}
         for i, sc in enumerate(scenes):
             img = None
             if sc["kind"] != "outro":
                 ip = os.path.join(tmp, f"b{i}.jpg")
-                s = gen_image((vis[i] or {}).get("prompt") or texts[i], look, 1000 + i * 37, ip, print)
-                if s:
-                    img = Image.open(ip).convert("RGB")
-                    src[s] = src.get(s, 0) + 1
-                    last = img
+                if i in fresh or last is None:
+                    s = gen_image((vis[i] or {}).get("prompt") or texts[i], look, 1000 + i * 37, ip, print)
+                    if s:
+                        img = Image.open(ip).convert("RGB")
+                        src[s] = src.get(s, 0) + 1
+                        last = img
+                if img is None and last is not None:
+                    img = imgguard.variant(last, i)   # खर्च बचाने/सुरक्षा के लिए: पिछला जाँचा चित्र नए रूप में
             bgs.append(img if sc["kind"] != "outro" else last)
         print("चित्र-स्रोत: " + (", ".join(f"{k} {v}" for k, v in src.items()) or "कोई नहीं — ब्रांड रंग"), flush=True)
         print(imgguard.summary(), flush=True)
