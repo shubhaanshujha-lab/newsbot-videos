@@ -654,7 +654,7 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
             return scenic.render_news(job, brand, out_path, audio_path, music_path, durs, str(job["template"])[7:])
         print("3D/असली जैसा ढाँचा: Cloudflare कुंजी (CF_ACCOUNT_ID, CF_API_TOKEN) नहीं — फ़्लैट 2D से बना रहे हैं", flush=True)
         job = dict(job, template="flat2d")
-    if str(job.get("template") or "").startswith("flat2d"):   # फ्लैट 2D एक्सप्लेनर (flat2d_news.py)
+    if str(job.get("template") or "").startswith(("flat2d", "sketch", "chalk")):   # फ्लैट 2D एक्सप्लेनर (flat2d_news.py)
         import flat2d_news as F2
         return F2.render_flat2d(job, brand, out_path, audio_path, music_path, durs, crf)
 

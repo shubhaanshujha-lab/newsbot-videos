@@ -276,6 +276,9 @@ def _html(brand: dict, data: dict, path: str, brand_logo_url: str) -> None:
     b["logo_url"] = brand_logo_url
     page = PAGE % {"F": "file://" + FONTS, "bg": b["bg"], "dot": b["dot"],
                    "brand": json.dumps(b, ensure_ascii=False), "data": json.dumps(data, ensure_ascii=False)}
+    if brand.get("sketch"):   # स्टिक-फ़िगर कहानी शैली (sketch.py)
+        import sketch
+        page = sketch.inject(page, "file://" + FONTS)
     with open(path, "w", encoding="utf-8") as f:
         f.write(page)
 
@@ -320,6 +323,8 @@ class Renderer:
         _html(brand, data, hp, _logo_url(brand))
         self.page.goto("file://" + hp)
         self.page.wait_for_function("document.fonts.ready.then(()=>true)")
+        if brand.get("sketch"):
+            self.page.wait_for_function("window.__sketchReady===true")
         if still_at is not None:
             self.page.evaluate(f"render({still_at})")
             self.page.screenshot(path=out, type="jpeg", quality=92)
@@ -352,6 +357,9 @@ def render_flat2d(job: dict, brand: dict, out_path: str, audio_path, music_path,
     import tempfile
     lines = [l for l in job.get("lines", []) if l.strip()][:6]
     b = brand_from(brand)
+    style = str(job.get("template") or "").split("_", 1)[0]
+    if style in ("sketch", "chalk"):
+        b["sketch"] = style
     meta = " · ".join(x for x in (str(job.get("tag") or "").strip(), str(job.get("date") or "").strip()) if x)
     scenes = [{"kind": "title", "headline": str(job.get("hook") or ""), "bullets": [meta] if meta else [], "narration": ""}]
     ctx = str(job.get("hook") or "")
@@ -360,7 +368,7 @@ def render_flat2d(job: dict, brand: dict, out_path: str, audio_path, music_path,
     def _strip_lab(t):
         return _re.sub(r"^\s*(मिथक|सच|myth|fact)\s*[:：\-–]\s*", "", t.strip(), flags=_re.I)
     for k, l in enumerate(lines):
-        if tpl == "flat2d_myth" and "|" in l:   # "मिथक | सच" जोड़ी वाली पंक्ति
+        if (tpl == "flat2d_myth" or "sketch" in b) and "|" in l:   # "मिथक | सच" जोड़ी वाली पंक्ति
             a, b = l.split("|", 1)
             scenes.append({"kind": "myth", "headline": _strip_lab(a), "bullets": [_strip_lab(b)], "narration": "", "ctx": ctx})
         else:
