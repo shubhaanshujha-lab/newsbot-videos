@@ -673,6 +673,14 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
         import flat2d_news as F2
         return F2.render_flat2d(job, brand, out_path, audio_path, music_path, durs, crf)
 
+    if str(job.get("template") or "") == "anchor_circle" and AN.available():  # गोल घेरे में एंकर, पूरी स्क्रीन पर चित्र
+        import anchor_circle as AC
+        with tempfile.TemporaryDirectory() as tmp:
+            bls = [b for b in (banner_layer(bn, brand, tmp, BANNER_W, AN.BANNER_MIN_H, AN.BANNER_MAX_H, AN.BANNER_BOTTOM, f"banner{k}")
+                               for k, bn in enumerate(job_banners(job))) if b] or None
+            return AC.render_circle(job, brand, out_path, audio_path, music_path, crf, media or [], lines, durs, tmp, font, bls)
+    if str(job.get("template") or "") == "anchor_circle":
+        job = dict(job, template="auto")
     with tempfile.TemporaryDirectory() as tmp:
         style = ST.choose_style(job, bool(media))
         if style == "anchor" and not AN.available():  # एंकर-क्लिप न हो तो सामान्य ढाँचा
