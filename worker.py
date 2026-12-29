@@ -26,8 +26,8 @@ from render_long import make_thumbnail, render_bulletin, render_join
 
 ROOT = Path(__file__).resolve().parent
 UA = {"User-Agent": "NewsBot-VideoWorker/1.0"}
-MAX_PER_INSTANCE = int(os.environ.get("MAX_PER_INSTANCE", "3"))
-MAX_TOTAL = int(os.environ.get("MAX_TOTAL", "12"))
+MAX_PER_INSTANCE = int(os.environ.get("MAX_PER_INSTANCE", "6"))  # एक रन में ज़्यादा Shorts = कम रन, कम सेटअप-मिनट
+MAX_TOTAL = int(os.environ.get("MAX_TOTAL", "14"))
 MUSIC = str(ROOT / "assets" / "music.mp3")
 CHUNK = 8 * 1024 * 1024  # लॉन्ग वीडियो 8 MB के टुकड़ों में (होस्टिंग की अपलोड-सीमा से बचने के लिए)
 
