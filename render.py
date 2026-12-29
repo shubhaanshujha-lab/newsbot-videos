@@ -568,12 +568,12 @@ def banner_layer(b: dict, brand: dict, tmp: str, bw: int = BANNER_W, hmin: int =
 
 
 def overlay_banner(cmd: list[str], fc: list[str], idx: int, last: str, bl: dict, video_len: float, tmp: str,
-                   x: int, fps: int, t0: float = 0.0, t1: float | None = None, tag: str = "") -> tuple[int, str]:
+                   x: int, fps: int, t0: float = 0.0, t1: float | None = None, tag: str = "", fade: bool = True) -> tuple[int, str]:
     """पट्टी (और "विज्ञापन" लेबल) — t0..t1 के बीच (न दें तो पूरे वीडियो में स्थिर); शॉर्ट, एंकर और लॉन्ग तीनों यही इस्तेमाल करते हैं"""
     bw, bh, by_ = bl.get("w", BANNER_W), bl["h"], bl["top"]
     t1 = video_len if t1 is None else t1
     win = t0 > 0.01 or t1 < video_len - 0.01
-    fin = f"fade=t=in:st={t0 + (0.2 if t0 < 0.01 else 0):.3f}:d=0.4:alpha=1"
+    fin = f"fade=t=in:st={t0 + (0.2 if t0 < 0.01 else 0):.3f}:d=0.4:alpha=1" if fade else "null"
     fout = f",fade=t=out:st={max(t0, t1 - 0.35):.3f}:d=0.35:alpha=1" if t1 < video_len - 0.01 else ""
     en = f":enable='between(t\\,{t0:.3f}\\,{t1:.3f})'" if win else ""
     if bl["kind"] == "png":
@@ -633,33 +633,29 @@ def job_banners(job: dict) -> list[dict]:
     return [b for b in l if isinstance(b, dict) and b.get("kind") and (b.get("path") or b.get("kind") == "text")][:3]
 
 
-def post_banners(job: dict, brand: dict, path: str, crf: int, bottom: int, hmax: int = 240) -> None:
-    """बने हुए वीडियो पर ऊपर से पट्टी (विज्ञापन/ब्रांडिंग) — नए AI-चित्र वाले ढाँचों के लिए (3D/असली, फ़्लैट, रेखा/चॉक)।
-    bottom = पट्टी का निचला किनारा (कैप्शन/साइट-नाम से ऊपर)। कुछ गड़बड़ हो तो वीडियो बिना पट्टी ही रहे।"""
-    bns = job_banners(job)
-    if not bns or not os.path.exists(path):
-        return
-    try:
-        with tempfile.TemporaryDirectory() as tmp:
-            bls = [b for b in (banner_layer(bn, brand, tmp, BANNER_W, BANNER_MIN_H, hmax, bottom, f"banner{k}")
-                               for k, bn in enumerate(bns)) if b]
-            if not bls:
-                return
-            vlen = probe_duration(path)
-            cmd = ["ffmpeg", "-y", "-v", "error", "-i", path]
-            fc: list[str] = []
-            idx, last = overlay_banners(cmd, fc, 1, "0:v", bls, vlen, tmp, BANNER_X, FPS)
-            script = os.path.join(tmp, "pb.txt")
-            with open(script, "w", encoding="utf-8") as f:
-                f.write(";\n".join(fc))
-            out2 = path + ".pb.mp4"
-            subprocess.run(cmd + ["-filter_complex_script", script, "-map", f"[{last}]", "-map", "0:a?", "-c:a", "copy",
-                                  "-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p",
-                                  "-r", str(FPS), "-movflags", "+faststart", "-t", f"{vlen:.3f}", out2], check=True)
-            os.replace(out2, path)
-            print(f"पट्टी लगी ({len(bls)})", flush=True)
-    except Exception as e:  # noqa: BLE001
-        print(f"पट्टी नहीं लगी: {e}", flush=True)
+class _strips:
+    """नए ढाँचों में पट्टी: दृश्य बनाते समय ही (strips.py) — दोबारा encode नहीं"""
+
+    def __init__(self, job: dict, brand: dict, durs, bottom: int):
+        self.a = (job, brand, sum(durs) if durs else 30.0, bottom)
+
+    def __enter__(self):
+        import strips
+        self.tmp = tempfile.TemporaryDirectory()
+        try:
+            job, brand, total, bottom = self.a
+            n = strips.begin(job, brand, self.tmp.name, total + 3.0, bottom)  # +3: अंत वाला दृश्य
+            if n:
+                print(f"पट्टी: {n}", flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"पट्टी नहीं लगेगी: {e}", flush=True)
+        return self
+
+    def __exit__(self, *exc):
+        import strips
+        strips.end()
+        self.tmp.cleanup()
+        return False
 
 
 def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_path: str | None,
@@ -680,18 +676,16 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
     if str(job.get("template") or "") in ("scenic_3d", "scenic_real"):   # AI चित्र + हलचल (scenic.py)
         import scenic
         if scenic._cf_ok():
-            res = scenic.render_news(job, brand, out_path, audio_path, music_path, durs, str(job["template"])[7:])
-            post_banners(job, brand, out_path, crf, 1540)   # कैप्शन (y 1560 से) के ठीक ऊपर
-            return res
+            with _strips(job, brand, durs, 1540):   # पट्टी कैप्शन (y 1560 से) के ठीक ऊपर
+                return scenic.render_news(job, brand, out_path, audio_path, music_path, durs, str(job["template"])[7:])
         print("3D/असली जैसा ढाँचा: Cloudflare कुंजी (CF_ACCOUNT_ID, CF_API_TOKEN) नहीं — फ़्लैट 2D से बना रहे हैं", flush=True)
         job = dict(job, template="flat2d")
     if str(job.get("template") or "").startswith("flat2d"):   # हर पंक्ति का अपना फ़्लैट-वेक्टर AI चित्र (Cloudflare)
         import scenic
         if scenic._cf_ok():
             try:
-                res = scenic.render_news(job, brand, out_path, audio_path, music_path, durs, "flat")
-                post_banners(job, brand, out_path, crf, 1540)
-                return res
+                with _strips(job, brand, durs, 1540):
+                    return scenic.render_news(job, brand, out_path, audio_path, music_path, durs, "flat")
             except scenic.NoImages as e:
                 print(f"फ़्लैट 2D: {e} — आइकन वाला रूप बना रहे हैं", flush=True)
     if str(job.get("template") or "").startswith(("sketch", "chalk")):   # हर पंक्ति का अपना रेखा-चित्र (Cloudflare)
@@ -699,16 +693,14 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
         if scenic._cf_ok():
             import doodle
             try:
-                res = doodle.render_news(job, brand, out_path, audio_path, music_path, durs, str(job.get("template")).startswith("chalk"))
-                post_banners(job, brand, out_path, crf, 1760)   # चित्र के नीचे, साइट-नाम से ऊपर
-                return res
+                with _strips(job, brand, durs, 1760):   # चित्र के नीचे, साइट-नाम से ऊपर
+                    return doodle.render_news(job, brand, out_path, audio_path, music_path, durs, str(job.get("template")).startswith("chalk"))
             except scenic.NoImages as e:
                 print(f"रेखा-चित्र: {e} — पुराना स्टिक-फ़िगर रूप बना रहे हैं", flush=True)
     if str(job.get("template") or "").startswith(("flat2d", "sketch", "chalk")):   # फ्लैट 2D एक्सप्लेनर (flat2d_news.py)
         import flat2d_news as F2
-        res = F2.render_flat2d(job, brand, out_path, audio_path, music_path, durs, crf)
-        post_banners(job, brand, out_path, crf, 1760)
-        return res
+        with _strips(job, brand, durs, 1760):
+            return F2.render_flat2d(job, brand, out_path, audio_path, music_path, durs, crf)
 
     if str(job.get("template") or "") == "anchor_circle" and AN.available():  # गोल घेरे में एंकर, पूरी स्क्रीन पर चित्र
         import anchor_circle as AC

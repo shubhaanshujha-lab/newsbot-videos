@@ -18,6 +18,7 @@ import requests
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 import flat2d_news as flat2d
+import strips
 import imgguard
 
 W, H, FPS = 1080, 1920, 30
@@ -444,7 +445,7 @@ def render_scene(brand, sc, i, lead, dur, out, bg_img=None, clip=None, logo=None
         return
     tmp = out[:-4] + ".tmp.mp4"
     pr = subprocess.Popen(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
-                           "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-crf", "19", "-preset", "veryfast",
+                           "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", *strips.scene_args(n / FPS), "-c:v", "libx264", "-crf", "19", "-preset", "veryfast",
                            "-pix_fmt", "yuv420p", tmp], stdin=subprocess.PIPE)
     try:
         for k in range(n):

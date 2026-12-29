@@ -8,6 +8,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageOps
 
 import flat2d_news as flat2d
 import imgguard
+import strips
 import scenic
 
 W, H, FPS = scenic.W, scenic.H, scenic.FPS
@@ -150,7 +151,7 @@ def render_scene(brand, sc, i, dur, out, art, chalk, still_at=None):
         fr.save(out, "JPEG", quality=92)
         return
     pr = subprocess.Popen(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
-                           "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-crf", "20", "-preset", "veryfast",
+                           "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", *strips.scene_args(n / FPS), "-c:v", "libx264", "-crf", "20", "-preset", "veryfast",
                            "-pix_fmt", "yuv420p", out], stdin=subprocess.PIPE)
     for k in range(n):
         pr.stdin.write(frame(k).tobytes())

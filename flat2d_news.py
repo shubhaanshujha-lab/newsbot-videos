@@ -3,6 +3,8 @@
 """
 import json, os, re, subprocess, sys
 
+import strips
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONTS = os.path.join(HERE, "fonts")
 W, H, FPS, SCALE = 720, 1280, 30, 1.5   # 720x1280 पर बनाकर 1.5 गुना → 1080x1920
@@ -332,7 +334,7 @@ class Renderer:
         n = max(1, int(round(dur * FPS)))
         tmp = out[:-4] + ".tmp.mp4"
         pr = subprocess.Popen(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "image2pipe", "-framerate", str(FPS),
-                               "-i", "-", "-c:v", "libx264", "-crf", "18", "-preset", "veryfast", "-pix_fmt", "yuv420p", tmp],
+                               "-i", "-", *strips.scene_args(n / FPS), "-c:v", "libx264", "-crf", "18", "-preset", "veryfast", "-pix_fmt", "yuv420p", tmp],
                               stdin=subprocess.PIPE)
         try:
             for k in range(n):
