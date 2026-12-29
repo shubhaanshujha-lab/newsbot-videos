@@ -155,6 +155,28 @@ def _wall_card(text: str, brand: dict, font_fn, color, path: str) -> None:
     im.save(path, quality=92)
 
 
+def mix_audio(cmd: list[str], fc: list[str], idx: int, audio_path, music_path, brand: dict, video_len: float) -> list[str]:
+    """आवाज़ + धीमा संगीत (न हो तो ख़ामोश पट्टी); लौटाए: ffmpeg के -map वाले तर्क"""
+    parts = []
+    if audio_path:
+        cmd += ["-i", audio_path]
+        fc.append(f"[{idx}:a]adelay=500|500,aresample=44100[av]")
+        parts.append("[av]")
+        idx += 1
+    if music_path and os.path.exists(music_path):
+        level = {"low": 0.6, "medium": 1.0, "high": 1.5}.get(str(brand.get("music_level", "medium")), 1.0)
+        vol = (0.10 if audio_path else 0.5) * level
+        cmd += ["-stream_loop", "-1", "-i", music_path]
+        fc.append(f"[{idx}:a]volume={vol},atrim=0:{video_len:.3f},afade=t=out:st={max(0, video_len - 1.5):.3f}:d=1.5,aresample=44100[am]")
+        parts.append("[am]")
+        idx += 1
+    if parts:
+        fc.append(f"{''.join(parts)}amix=inputs={len(parts)}:duration=longest:normalize=0[aout]" if len(parts) > 1 else f"{parts[0]}anull[aout]")
+        return ["-map", "[aout]", "-c:a", "aac", "-b:a", "128k"]
+    cmd += ["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo"]
+    return ["-map", f"{idx}:a", "-c:a", "aac", "-b:a", "64k"]
+
+
 def render_anchor(job: dict, brand: dict, out_path: str, audio_path: str | None, music_path: str | None,
                   crf: int, mm: list[dict], lines: list[str], durs: list[float], tmp: str, font_fn,
                   bl=None) -> float:
@@ -255,25 +277,7 @@ def render_anchor(job: dict, brand: dict, out_path: str, audio_path: str | None,
     idx += 1
     last = "vf"
     # 7. आवाज़ + धीमा संगीत
-    parts = []
-    if audio_path:
-        cmd += ["-i", audio_path]
-        fc.append(f"[{idx}:a]adelay=500|500,aresample=44100[av]")
-        parts.append("[av]")
-        idx += 1
-    if music_path and os.path.exists(music_path):
-        level = {"low": 0.6, "medium": 1.0, "high": 1.5}.get(str(brand.get("music_level", "medium")), 1.0)
-        vol = (0.10 if audio_path else 0.5) * level
-        cmd += ["-stream_loop", "-1", "-i", music_path]
-        fc.append(f"[{idx}:a]volume={vol},atrim=0:{video_len:.3f},afade=t=out:st={max(0, video_len - 1.5):.3f}:d=1.5,aresample=44100[am]")
-        parts.append("[am]")
-        idx += 1
-    if parts:
-        fc.append(f"{''.join(parts)}amix=inputs={len(parts)}:duration=longest:normalize=0[aout]" if len(parts) > 1 else f"{parts[0]}anull[aout]")
-        amap = ["-map", "[aout]", "-c:a", "aac", "-b:a", "128k"]
-    else:
-        cmd += ["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo"]
-        amap = ["-map", f"{idx}:a", "-c:a", "aac", "-b:a", "64k"]
+    amap = mix_audio(cmd, fc, idx, audio_path, music_path, brand, video_len)
     script = os.path.join(tmp, "agraph.txt")
     Path(script).write_text(";\n".join(fc), encoding="utf-8")
     cmd += ["-filter_complex_script", script, "-map", f"[{last}]", *amap, "-t", f"{video_len:.3f}", "-r", str(FPS),

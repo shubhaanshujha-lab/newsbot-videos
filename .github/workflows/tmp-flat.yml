@@ -20,6 +20,6 @@ jobs:
           PYTHONPATH: .
         run: |
           python _t/t.py
-          for n in sketch_news chalk_news; do ffmpeg -v error -i $n.mp4 -vf "fps=1/1.6,scale=270:-1,tile=8x2" -frames:v 1 _t/$n.jpg; cp $n.mp4 _t/; done
+          for n in circle; do ffmpeg -v error -i $n.mp4 -vf "fps=1/1.6,scale=270:-1,tile=8x2" -frames:v 1 _t/$n.jpg; cp $n.mp4 _t/; done
           git config user.name test; git config user.email test@example.com
           git add -f _t/*.jpg _t/*.mp4; git commit -qm out; git push -q origin HEAD:tmp-flat-test
