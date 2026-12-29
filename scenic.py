@@ -29,6 +29,9 @@ STYLE = {
            "in everyday Indian clothes, smooth materials, warm cinematic lighting, vibrant colours, Indian setting"),
     "real": ("photorealistic documentary photograph, natural light, true colours, shallow depth of field, 35mm lens, "
              "everyday Indian setting and ordinary Indian people in everyday Indian clothes"),
+    "flat": ("premium flat 2D vector illustration from a professional motion graphics studio, editorial explainer style, clean geometric "
+             "shapes, smooth solid colours, soft long shadows, layered foreground and detailed background for depth, bold harmonious palette, "
+             "expressive friendly Indian characters, Indian setting"),
 }
 # बनावट के नियम (कम और पूरे लोग, सादी सतहें) imgguard.py में हैं — तीनों वीडियो-मेकर में एक-से
 
@@ -324,6 +327,41 @@ def _cover_fit(im: Image.Image, w: int, h: int) -> Image.Image:
     return im.crop((x, y, x + w, y + h))
 
 
+# ------------------------------------------------------------------ प्रो एनीमेशन (फ़्लैट 2D चित्रों के लिए)
+def _ease_back(a: float) -> float:
+    a = min(1.0, max(0.0, a)) - 1
+    return 1 + 2.7 * a ** 3 + 1.7 * a ** 2
+
+
+def _paste(img: Image.Image, card: Image.Image, x: int, y: int) -> None:
+    lay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    lay.paste(card, (x, y))
+    img.alpha_composite(lay)
+
+
+def decorate(img: Image.Image, brand: dict, t: float, p: float, i: int) -> None:
+    """तैरते गोले-बिंदु, ऊपर प्रगति-रेखा और दृश्य के शुरू में तिरछा रंगीन 'वाइप'।"""
+    lay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(lay)
+    acc, c2 = brand["accent"], brand["c2"]
+    for k in range(7):
+        x = (137 * (k + 1) * (i + 2)) % W
+        y = 620 + ((211 * (k + 3) * (i + 1)) % 820) - int(t * (18 + 7 * k))
+        r = 8 + (k * 5) % 17
+        if k % 2:
+            d.ellipse([x - r, y - r, x + r, y + r], outline=(255, 255, 255, 150), width=4)
+        else:
+            d.ellipse([x - r // 2, y - r // 2, x + r // 2, y + r // 2], fill=_hex(acc, 190))
+    d.rectangle([0, 0, int(W * p), 10], fill=_hex(acc))
+    if i and t < 0.5:
+        for k, col in enumerate((acc, c2)):
+            q = min(1.0, max(0.0, (t - 0.06 * k) / 0.42))
+            e = 1 - (1 - q) ** 3
+            x0 = int(-500 + (W + 900) * e) + k * 90
+            d.polygon([(x0, 0), (x0 + W + 500, 0), (x0 + W + 100, H), (x0 - 400, H)], fill=_hex(col))
+    img.alpha_composite(lay)
+
+
 # ------------------------------------------------------------------ एक दृश्य रेंडर
 def _clip_frames(path: str, dur: float):
     """क्लिप को W×H, 30fps पर कच्चे फ़्रेम में (छोटी हो तो दोहराकर)।"""
@@ -370,22 +408,32 @@ def render_scene(brand, sc, i, lead, dur, out, bg_img=None, clip=None, logo=None
             img = (fr if fr is not None else base.resize((W, H))).convert("RGBA")
         else:
             z = (1.0 + 0.14 * p) if zin else (1.14 - 0.14 * p)
+            close = brand.get("pro") and dur >= 3.6 and t >= dur * 0.55   # दृश्य के बीच 'कैमरा कट': पास का शॉट
+            if close:
+                z = 1.38 + 0.10 * (t - dur * 0.55) / max(dur * 0.45, .1)
             cw, ch = W * 1.18 / z, H * 1.18 / z
             mx, my = (W * 1.18 - cw) / 2, (H * 1.18 - ch) / 2
             cx = mx + pan[0] * mx * 0.6 * (p - .5)
             cy = my + pan[1] * my * 0.6 * (p - .5)
+            if close:
+                cx, cy = mx + mx * (0.35 if i % 2 else -0.35), my + my * 0.2
             img = base.transform((W, H), Image.EXTENT, (cx, cy, cx + cw, cy + ch), Image.BILINEAR).convert("RGBA")
         img.alpha_composite(ov)
         a = min(1.0, max(0.0, (t - 0.15) / 0.45))
         if a > 0:
             c = card if a >= 1 else Image.blend(Image.new("RGBA", card.size, (0, 0, 0, 0)), card, a)
-            img.alpha_composite(c, (48, int(card_y + 40 * (1 - a) ** 2)))
+            if brand.get("pro"):   # शीर्षक-कार्ड बाएँ से उछलकर आए
+                img.alpha_composite(c, (48, card_y), (0, 0)) if a >= 1 else _paste(img, c, int(48 - (W) * (1 - _ease_back((t - 0.15) / 0.55))), card_y)
+            else:
+                img.alpha_composite(c, (48, int(card_y + 40 * (1 - a) ** 2)))
         cur = None
         for st, ci in caps:
             if t >= st:
                 cur = ci
         if cur is not None:
             img.alpha_composite(cur, (0, 1560))
+        if brand.get("pro"):
+            decorate(img, brand, t, p, i)
         return img.convert("RGB")
 
     if still_at is not None:
@@ -410,6 +458,10 @@ def render_scene(brand, sc, i, lead, dur, out, bg_img=None, clip=None, logo=None
 
 
 # ------------------------------------------------------------------ ख़बर का वीडियो
+class NoImages(RuntimeError):
+    """एक भी चित्र नहीं बना — बुलाने वाला वेक्टर (आइकन वाला) रूप बनाए।"""
+
+
 NEWS_NOTE = ("These are NEWS lines: draw a symbolic, generic illustration of the topic (the kind of place, object or activity), "
              "never a depiction of the actual event, of real named people, victims, officials or politicians, and nothing violent or gory.")
 
@@ -417,10 +469,12 @@ NEWS_NOTE = ("These are NEWS lines: draw a symbolic, generic illustration of the
 def render_news(job: dict, brand: dict, out_path: str, audio_path, music_path, durs: list, look: str) -> float:
     """ख़बर (hook + lines) → हर पंक्ति पर AI चित्र + हलचल। durs = [शीर्षक, हर पंक्ति..., अंतिम कार्ड]।"""
     import tempfile
-    look = "real" if look == "real" else "3d"
+    look = look if look in ("real", "flat") else "3d"
+    tpl = str(job.get("template") or "")
     lines = [l for l in job.get("lines", []) if l.strip()][:6]
     b = flat2d.brand_from(brand)
     b["ai_tag"] = "AI चित्र"     # ख़बर में हर AI तस्वीर पर निशान, ताकि कोई इसे घटना की असली फ़ोटो न समझे
+    b["pro"] = look == "flat"
     logo = None
     if b.get("logo_abs"):
         try:
@@ -429,7 +483,14 @@ def render_news(job: dict, brand: dict, out_path: str, audio_path, music_path, d
             logo = None
     meta = " · ".join(x for x in (str(job.get("tag") or "").strip(), str(job.get("date") or "").strip()) if x)
     scenes = [{"kind": "title", "headline": str(job.get("hook") or ""), "bullets": [meta] if meta else [], "narration": ""}]
-    scenes += [{"kind": "point", "headline": l, "bullets": [], "narration": ""} for l in lines]
+    for k, l in enumerate(lines):
+        sc_ = {"kind": "point", "headline": l, "bullets": [], "narration": ""}
+        if tpl == "flat2d_myth" and "|" in l:   # "मिथक | सच"
+            a, z = (x.strip() for x in l.split("|", 1))
+            sc_ = {"kind": "myth", "headline": a, "bullets": ["सच: " + z], "narration": ""}
+        elif tpl == "flat2d_list3" and k < 3:
+            sc_["num"] = k + 1
+        scenes.append(sc_)
     scenes.append({"kind": "outro", "headline": "", "bullets": [], "narration": ""})
     assert len(durs) == len(scenes), f"durations {len(durs)} != scenes {len(scenes)}"
     texts = ["" if sc["kind"] == "outro" else sc["headline"] for sc in scenes]
@@ -438,7 +499,8 @@ def render_news(job: dict, brand: dict, out_path: str, audio_path, music_path, d
     PROMPT_SYSTEM = base_sys + "\n" + NEWS_NOTE
     imgguard.reset()
     body = [i for i, sc in enumerate(scenes) if sc["kind"] != "outro"]
-    fresh = {body[k] for k in imgguard.slots(len(body))}   # किन दृश्यों को नया चित्र (बाक़ी पिछले का नया रूप)
+    cap = max(imgguard.per_video(), 5) if look == "flat" else 0   # फ़्लैट में ज़्यादा अलग-अलग चित्र
+    fresh = {body[k] for k in imgguard.slots(len(body), cap)}   # किन दृश्यों को नया चित्र (बाक़ी पिछले का नया रूप)
     try:
         vis = visual_prompts([t if i in fresh else "" for i, t in enumerate(texts)], str(job.get("hook") or ""), print)
     finally:
@@ -460,6 +522,8 @@ def render_news(job: dict, brand: dict, out_path: str, audio_path, music_path, d
             bgs.append(img if sc["kind"] != "outro" else last)
         print("चित्र-स्रोत: " + (", ".join(f"{k} {v}" for k, v in src.items()) or "कोई नहीं — ब्रांड रंग"), flush=True)
         print(imgguard.summary(), flush=True)
+        if look == "flat" and not src:
+            raise NoImages("आज AI चित्र नहीं बन पाए")
         files = []
         for i, sc in enumerate(scenes):
             f = os.path.join(tmp, f"s{i}.mp4")
