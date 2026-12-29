@@ -1,0 +1,25 @@
+name: tmp flat test
+on:
+  push:
+    branches: [tmp-flat-test]
+permissions:
+  contents: write
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg libraqm0
+      - run: pip install -q -r requirements.txt
+      - env:
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          PYTHONPATH: .
+        run: |
+          python _t/t.py
+          for n in sketch_news chalk_news; do ffmpeg -v error -i $n.mp4 -vf "fps=1/1.6,scale=270:-1,tile=8x2" -frames:v 1 _t/$n.jpg; cp $n.mp4 _t/; done
+          git config user.name test; git config user.email test@example.com
+          git add -f _t/*.jpg _t/*.mp4; git commit -qm out; git push -q origin HEAD:tmp-flat-test

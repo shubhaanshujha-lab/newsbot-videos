@@ -661,6 +661,14 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
                 return scenic.render_news(job, brand, out_path, audio_path, music_path, durs, "flat")
             except scenic.NoImages as e:
                 print(f"फ़्लैट 2D: {e} — आइकन वाला रूप बना रहे हैं", flush=True)
+    if str(job.get("template") or "").startswith(("sketch", "chalk")):   # हर पंक्ति का अपना रेखा-चित्र (Cloudflare)
+        import scenic
+        if scenic._cf_ok():
+            import doodle
+            try:
+                return doodle.render_news(job, brand, out_path, audio_path, music_path, durs, str(job.get("template")).startswith("chalk"))
+            except scenic.NoImages as e:
+                print(f"रेखा-चित्र: {e} — पुराना स्टिक-फ़िगर रूप बना रहे हैं", flush=True)
     if str(job.get("template") or "").startswith(("flat2d", "sketch", "chalk")):   # फ्लैट 2D एक्सप्लेनर (flat2d_news.py)
         import flat2d_news as F2
         return F2.render_flat2d(job, brand, out_path, audio_path, music_path, durs, crf)

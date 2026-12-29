@@ -532,24 +532,32 @@ def render_news(job: dict, brand: dict, out_path: str, audio_path, music_path, d
         lst = os.path.join(tmp, "l.txt")
         with open(lst, "w") as fh:
             fh.write("".join(f"file '{x}'\n" for x in files))
-        vid = os.path.join(tmp, "v.mp4")
-        flat2d._ff("-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", vid)
-        total = float(sum(durs))
-        cmd, fc, ins, n = ["-i", vid], [], [], 1
-        if audio_path:
-            cmd += ["-i", audio_path]
-            fc.append(f"[{n}:a]aformat=sample_rates=44100:channel_layouts=stereo,adelay=300:all=1[v]")
-            ins.append("[v]"); n += 1
-        if music_path and os.path.exists(music_path):
-            cmd += ["-stream_loop", "-1", "-i", music_path]
-            fc.append(f"[{n}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume={0.10 if audio_path else 0.5}[m]")
-            ins.append("[m]"); n += 1
-        tmpo = out_path[:-4] + ".tmp.mp4"
-        if ins:
-            mix = "".join(ins) + f"amix=inputs={len(ins)}:duration=longest:normalize=0,afade=t=out:st={max(0.0, total - 1.2):.2f}:d=1.2[a]"
-            flat2d._ff(*cmd, "-filter_complex", ";".join(fc + [mix]), "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac",
-                       "-b:a", "160k", "-t", f"{total:.3f}", "-movflags", "+faststart", tmpo)
-        else:
-            flat2d._ff("-i", vid, "-c", "copy", "-movflags", "+faststart", tmpo)
-        os.replace(tmpo, out_path)
+        return join_mux(files, tmp, out_path, audio_path, music_path, durs)
+
+
+def join_mux(files: list, tmp: str, out_path: str, audio_path, music_path, durs: list) -> float:
+    """दृश्यों के टुकड़े जोड़कर आवाज़ + संगीत मिलाएँ।"""
+    lst = os.path.join(tmp, "l.txt")
+    with open(lst, "w") as fh:
+        fh.write("".join(f"file '{x}'\n" for x in files))
+    vid = os.path.join(tmp, "v.mp4")
+    flat2d._ff("-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", vid)
+    total = float(sum(durs))
+    cmd, fc, ins, n = ["-i", vid], [], [], 1
+    if audio_path:
+        cmd += ["-i", audio_path]
+        fc.append(f"[{n}:a]aformat=sample_rates=44100:channel_layouts=stereo,adelay=300:all=1[v]")
+        ins.append("[v]"); n += 1
+    if music_path and os.path.exists(music_path):
+        cmd += ["-stream_loop", "-1", "-i", music_path]
+        fc.append(f"[{n}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume={0.10 if audio_path else 0.5}[m]")
+        ins.append("[m]"); n += 1
+    tmpo = out_path[:-4] + ".tmp.mp4"
+    if ins:
+        mix = "".join(ins) + f"amix=inputs={len(ins)}:duration=longest:normalize=0,afade=t=out:st={max(0.0, total - 1.2):.2f}:d=1.2[a]"
+        flat2d._ff(*cmd, "-filter_complex", ";".join(fc + [mix]), "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac",
+                   "-b:a", "160k", "-t", f"{total:.3f}", "-movflags", "+faststart", tmpo)
+    else:
+        flat2d._ff("-i", vid, "-c", "copy", "-movflags", "+faststart", tmpo)
+    os.replace(tmpo, out_path)
     return total
