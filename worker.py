@@ -21,6 +21,8 @@ from pathlib import Path
 
 import requests
 
+import freevoice
+
 from render import ensure_fonts, prepend_intro, render
 from render_long import make_thumbnail, render_bulletin, render_join
 
@@ -267,6 +269,9 @@ def main() -> int:
                     out = os.path.join(tmp, f"v{vid}.mp4")
                     has_photo = download(it.get("image", ""), photo)
                     has_audio = download(it.get("audio", ""), audio)
+                    if not has_audio and it.get("tts_fallback"):   # Google आवाज़ नहीं बनी → मुफ़्त edge-tts
+                        has_audio = freevoice.make(it.get("narration", ""), it.get("tts_fallback"), audio,
+                                                   log=lambda m: log(f"[{name}] #{vid} {m}"))
                     # कई फ़ोटो/क्लिप (नए इंस्टॉल भेजते हैं); पुराने इंस्टॉल में सिर्फ़ 'image'
                     media = []
                     for k, m in enumerate((it.get("media") or [])[:8]):
