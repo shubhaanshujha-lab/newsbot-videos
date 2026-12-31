@@ -33,6 +33,19 @@ RULE_PEOPLE = ("Composition: one or two main people only, each fully inside the 
 RULE_NOPEOPLE = ("Show this idea only through the place, objects and nature, an empty scene without any people or animals; "
                  "all walls, boards, screens and signs are completely plain and blank; vertical frame")
 
+# भारत की पुलिस की वर्दी ख़ाकी है; मॉडल बिना बताए विदेशी नीली वर्दी बना देता है
+RULE_POLICE = ("every police officer is an Indian police officer of Chhattisgarh wearing a plain khaki sandy-brown shirt, "
+               "khaki trousers, khaki cap and brown leather belt")
+QA_POLICE = ('\nAlso add "police_wrong_uniform": true if any police officer wears a blue, navy or black uniform '
+             'instead of a khaki (sandy brown) Indian police uniform, otherwise false.')
+_NO_POLICE = re.compile(r"\b(?:no|without)\s+(?:any\s+)?police\w*", re.I)
+_POLICE = re.compile(r"\b(?:police\w*|cops?|constables?|inspectors?)\b|पुलिस|आरक्षक|थानेदार", re.I)
+
+
+def has_police(scene: str) -> bool:
+    return bool(_POLICE.search(_NO_POLICE.sub("", scene or "")))
+
+
 QA_PROMPT = """You are a strict quality inspector for AI-generated pictures used in a professional news video.
 First, list EVERY person or character you can see (also small ones in the background), one by one. For each person say:
 "head": "ok" if one complete head with a face (or back of the head) sits on the neck; "missing" if the body has no head or the head is replaced by background; "cut" if the head is cut off only by the picture edge; "deformed" if the head or face is broken, melted, doubled or monstrous.
@@ -147,10 +160,12 @@ def verdict(j: dict):
         why.append("लिखावट दिख रही है")
     if j.get("other_glitch") in (True, "true", "yes"):
         why.append("और गड़बड़: " + str(j.get("problems") or "")[:80])
+    if j.get("police_wrong_uniform") in (True, "true", "yes"):
+        why.append("पुलिस की वर्दी ख़ाकी नहीं")
     return (not why), "; ".join(why)
 
 
-def _gemini(data: bytes):
+def _gemini(data: bytes, qa: str = QA_PROMPT):
     key = env("GEMINI_API_KEY").split(",")[0].strip()
     if not key or "gemini" in _DEAD:
         return None
@@ -158,7 +173,7 @@ def _gemini(data: bytes):
         try:
             r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent",
                               headers={"x-goog-api-key": key}, timeout=90,
-                              json={"contents": [{"parts": [{"text": QA_PROMPT},
+                              json={"contents": [{"parts": [{"text": qa},
                                                             {"inline_data": {"mime_type": "image/jpeg", "data": _small_b64(data)}}]}],
                                     "generationConfig": {"temperature": 0}})
             if r.status_code == 200:
@@ -171,7 +186,7 @@ def _gemini(data: bytes):
     return None
 
 
-def _cf_check(data: bytes, log=print):
+def _cf_check(data: bytes, log=print, qa: str = QA_PROMPT):
     models = [env("IMG_QA_MODEL")] if env("IMG_QA_MODEL") else []
     models += [m for m in QA_MODELS if m not in models]
     for m in models:
@@ -179,7 +194,7 @@ def _cf_check(data: bytes, log=print):
             break
         try:
             res = _cf(m, json_body={"messages": [{"role": "user", "content": [
-                {"type": "text", "text": QA_PROMPT},
+                {"type": "text", "text": qa},
                 {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + _small_b64(data)}}]}],
                 "max_tokens": 1200, "temperature": 0}, timeout=90)
             STATS["units"] += float((res.get("usage") or {}).get("neurons") or 25)
@@ -194,20 +209,21 @@ def _cf_check(data: bytes, log=print):
     return None, ""
 
 
-def check(data: bytes, log=print):
+def check(data: bytes, log=print, police: bool = False):
     """→ (ठीक है? True/False, या None = जाँच हो ही नहीं सकी; कारण)।
     क्रम (IMG_QA_ORDER, डिफ़ॉल्ट "gemini,cf"): Gemini की मुफ़्त सीमा पहले (कुंजी हो तो) ताकि Cloudflare की इकाइयाँ बचें।"""
+    qa = QA_PROMPT + (QA_POLICE if police else "")
     if env("IMG_QA", "1") == "0":
         return None, "जाँच बंद"
     for who in [x.strip() for x in env("IMG_QA_ORDER", "gemini,cf").split(",") if x.strip()]:
         if who == "gemini":
-            g = _gemini(data)
+            g = _gemini(data, qa)
             if g:
                 ok, why = verdict(_json(g))
                 if ok is not None:
                     return ok, why
         elif who == "cf":
-            ok, why = _cf_check(data, log)
+            ok, why = _cf_check(data, log, qa)
             if ok is not None:
                 return ok, why
     return None, "जाँच-मॉडल उपलब्ध नहीं"
@@ -313,13 +329,14 @@ def make(scene: str, style: str, seed: int, w: int = 720, h: int = 1280, log=pri
     for k in range(tries):
         last = (k == tries - 1 and tries > 1) or not allow_people
         rule = RULE_NOPEOPLE if last else RULE_PEOPLE
-        plans.append((f"{scene}. {style}. {rule}", seed + 7919 * k, last))
+        uniform = f"{RULE_POLICE}. " if has_police(scene) and not last else ""
+        plans.append((f"{scene}. {uniform}{style}. {rule}", seed + 7919 * k, last))
     why = ""
     for k, (prompt, sd, nopeople) in enumerate(plans):
         data = generate(prompt, sd, w, h, log)
         if not data:
             break
-        ok, why = check(data, log)
+        ok, why = check(data, log, police=has_police(scene) and not nopeople)
         if ok is None:
             STATS["unchecked"] += 1
             STATS["made"] += 1
