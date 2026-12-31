@@ -3,7 +3,7 @@
 scene_art(scenes, context) -> [svg या None, ...]   (scenes: [{"text": "..."}, ...] — हर दृश्य के लिए एक चित्र)
   • पूरी वीडियो के लिए सिर्फ़ एक AI-कॉल (सस्ता, और सारे चित्र एक ही शैली में)।
   • कुंजी न हो / AI विफल हो / SVG ग़लत हो → उस दृश्य का मान None; वहाँ पुराने कीवर्ड-आइकन चलते हैं।
-  • कुंजी (जो भी हो): ANTHROPIC_API_KEY (ANTHROPIC_MODEL), GEMINI_API_KEY (GEMINI_MODEL), GROQ_API_KEY।
+  • कुंजी (जो भी हो), इसी क्रम में: GEMINI_API_KEY (मुफ़्त), GROQ_API_KEY (मुफ़्त), फिर ही ANTHROPIC_API_KEY (पैसे वाला)।
 """
 import json, os, re
 import xml.etree.ElementTree as ET
@@ -194,8 +194,11 @@ def _groq(system: str, prompt: str) -> dict:
 
 
 def _ask(system: str, prompt: str, log=print):
-    for name, env_names, fn in (("Claude", ("ANTHROPIC_API_KEY",), _claude), ("Gemini", ("GEMINI_API_KEY",), _gemini),
-                                ("Groq", ("GROQ_API_KEY", "AI_API_KEY"), _groq)):
+    # मुफ़्त पहले: Gemini → Groq; पैसे वाला Claude सिर्फ़ तब जब दोनों मुफ़्त विफल हों (ART_ORDER से बदल सकते हैं)
+    fns = {"gemini": ("Gemini", ("GEMINI_API_KEY",), _gemini), "groq": ("Groq", ("GROQ_API_KEY", "AI_API_KEY"), _groq),
+           "claude": ("Claude", ("ANTHROPIC_API_KEY",), _claude)}
+    order = [o.strip().lower() for o in (os.environ.get("ART_ORDER") or "gemini,groq,claude").split(",") if o.strip().lower() in fns]
+    for name, env_names, fn in (fns[o] for o in order):
         if not any(os.environ.get(e, "").strip() for e in env_names):
             continue
         try:
