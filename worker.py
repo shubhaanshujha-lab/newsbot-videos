@@ -11,6 +11,7 @@ NewsBot वीडियो-वर्कर (GitHub Actions पर चलता �
 from __future__ import annotations
 
 import json
+import re
 import os
 import subprocess
 import sys
@@ -34,8 +35,49 @@ MUSIC = str(ROOT / "assets" / "music.mp3")
 CHUNK = 8 * 1024 * 1024  # लॉन्ग वीडियो 8 MB के टुकड़ों में (होस्टिंग की अपलोड-सीमा से बचने के लिए)
 
 
+# 🔒 सार्वजनिक लॉग: इंस्टॉल के पते, नाम, टोकन और कोई भी key लॉग में कभी न छपे (repo public है)
+_REDACT: list[tuple[str, str]] = []
+
+
+def _add_redact(val: str, label: str) -> None:
+    val = str(val or "").strip()
+    if len(val) >= 4 and all(val != v for v, _ in _REDACT):
+        _REDACT.append((val, label))
+        _REDACT.sort(key=lambda x: -len(x[0]))
+
+
+def redact(text: str) -> str:
+    text = str(text)
+    for v, lab in _REDACT:
+        if v in text:
+            text = text.replace(v, lab)
+    text = re.sub(r"(?i)\b(token|key|worker_key|secret|password|api_key)=([^&\s'\"]+)", r"\1=***", text)
+    text = re.sub(r"(?i)\b(AIza[0-9A-Za-z_-]{20,}|AQ\.[0-9A-Za-z_-]{20,}|sk-[0-9A-Za-z_-]{16,}|gh[pous]_[0-9A-Za-z]{20,}|github_pat_[0-9A-Za-z_]{20,})", "***", text)
+    return text
+
+
+class _RedactStream:
+    def __init__(self, s):
+        self._s = s
+
+    def write(self, t):
+        return self._s.write(redact(t))
+
+    def flush(self):
+        return self._s.flush()
+
+    def __getattr__(self, k):
+        return getattr(self._s, k)
+
+
+for _k in ("PANEL_URL", "PANEL_WORKER_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY", "CF_ACCOUNT_ID", "CF_API_TOKEN", "PEXELS_API_KEY"):
+    _add_redact(os.environ.get(_k, ""), "***")
+sys.stdout = _RedactStream(sys.stdout)
+sys.stderr = _RedactStream(sys.stderr)
+
+
 def log(msg: str) -> None:
-    print(time.strftime("%H:%M:%S"), msg, flush=True)
+    print(time.strftime("%H:%M:%S"), redact(msg), flush=True)
 
 
 def instances() -> list[dict]:
@@ -59,7 +101,14 @@ def instances() -> list[dict]:
         u = str(i.get("bot_url", "")).rstrip("/")
         if u and i.get("token") and u not in seen:
             seen.add(u)
-            uniq.append({**i, "bot_url": u})
+            n = len(uniq) + 1
+            _add_redact(str(i["token"]), "***")
+            _add_redact(u, f"[इंस्टॉल {n}]")
+            host = re.sub(r"^https?://", "", u).split("/")[0]
+            _add_redact(host, f"[इंस्टॉल {n}]")
+            if i.get("name"):
+                _add_redact(str(i["name"]), f"इंस्टॉल {n}")
+            uniq.append({**i, "bot_url": u, "name": f"इंस्टॉल {n}"})
     return uniq
 
 
