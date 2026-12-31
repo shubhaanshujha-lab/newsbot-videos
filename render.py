@@ -19,6 +19,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
 
+import crime_video
+
 import anchor as AN
 import effects as FX
 import styles as ST
@@ -673,6 +675,8 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
     total = len(lines) + 2
     audio_len = probe_duration(audio_path) if audio_path else None
     durs = durations(job.get("hook", ""), lines, audio_len)
+    if lines and crime_video.is_crime(job):
+        durs = crime_video.durations(job, lines, audio_len)
     if str(job.get("template") or "") in ("scenic_3d", "scenic_real"):   # AI चित्र + हलचल (scenic.py)
         import scenic
         if scenic._cf_ok():

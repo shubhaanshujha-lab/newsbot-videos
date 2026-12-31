@@ -11,6 +11,7 @@
 
 Pexels की क्लिप लगे तो कैप्शन में "वीडियो: Pexels" जुड़ता है (उनकी शर्त)।
 """
+import crime_video
 import base64, json, os, re, subprocess, time
 from urllib.parse import quote
 
@@ -493,11 +494,15 @@ def render_news(job: dict, brand: dict, out_path: str, audio_path, music_path, d
             sc_["num"] = k + 1
         scenes.append(sc_)
     scenes.append({"kind": "outro", "headline": "", "bullets": [], "narration": ""})
+    if lines and crime_video.is_crime(job):
+        scenes = crime_video.scenes(job, scenes)
+        b["endline"] = crime_video.NOTE
     assert len(durs) == len(scenes), f"durations {len(durs)} != scenes {len(scenes)}"
     texts = ["" if sc["kind"] == "outro" else sc["headline"] for sc in scenes]
     global PROMPT_SYSTEM
     base_sys = PROMPT_SYSTEM
-    PROMPT_SYSTEM = base_sys + "\n" + NEWS_NOTE
+    crime = crime_video.is_crime(job)
+    PROMPT_SYSTEM = base_sys + "\n" + NEWS_NOTE + ("\n" + crime_video.IMAGE_RULE if crime else "")
     imgguard.reset()
     body = [i for i, sc in enumerate(scenes) if sc["kind"] != "outro"]
     cap = max(imgguard.per_video(), 5) if look == "flat" else 0   # फ़्लैट में ज़्यादा अलग-अलग चित्र
@@ -513,7 +518,7 @@ def render_news(job: dict, brand: dict, out_path: str, audio_path, music_path, d
             if sc["kind"] != "outro":
                 ip = os.path.join(tmp, f"b{i}.jpg")
                 if i in fresh or last is None:
-                    s = gen_image((vis[i] or {}).get("prompt") or texts[i], look, 1000 + i * 37, ip, print)
+                    s = gen_image((vis[i] or {}).get("prompt") or (crime_video.FALLBACK_PROMPT if crime else texts[i]), look, 1000 + i * 37, ip, print)
                     if s:
                         img = Image.open(ip).convert("RGB")
                         src[s] = src.get(s, 0) + 1
@@ -521,6 +526,9 @@ def render_news(job: dict, brand: dict, out_path: str, audio_path, music_path, d
                 if img is None and last is not None:
                     img = imgguard.variant(last, i)   # खर्च बचाने/सुरक्षा के लिए: पिछला जाँचा चित्र नए रूप में
             bgs.append(img if sc["kind"] != "outro" else last)
+        if crime and last is not None:   # शुरू के दृश्य का चित्र न बना हो तो खाली पर्दा नहीं
+            first = next(x for x in bgs if x is not None)
+            bgs = [x if x is not None else imgguard.variant(first, k) for k, x in enumerate(bgs)]
         print("चित्र-स्रोत: " + (", ".join(f"{k} {v}" for k, v in src.items()) or "कोई नहीं — ब्रांड रंग"), flush=True)
         print(imgguard.summary(), flush=True)
         if look == "flat" and not src:

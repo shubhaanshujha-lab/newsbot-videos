@@ -1,6 +1,7 @@
 """NewsBot: फ्लैट 2D एक्सप्लेनर ढाँचा (template = "flat2d") — ख़बर को एनिमेटेड सपाट चित्रों में।
 ब्रांड का नाम/रंग/साइट/लोगो डैशबोर्ड के brand से आते हैं। 1080x1920; आवाज़ (मौजूद हो) और संगीत मिलाकर।
 """
+import crime_video
 import json, os, re, subprocess, sys
 
 import strips
@@ -379,6 +380,9 @@ def render_flat2d(job: dict, brand: dict, out_path: str, audio_path, music_path,
                 sc_["num"] = k + 1
             scenes.append(sc_)
     scenes.append({"kind": "outro", "headline": "", "bullets": [], "narration": ""})
+    if lines and crime_video.is_crime(job):
+        scenes = crime_video.scenes(job, scenes)
+        b["endline"] = crime_video.NOTE
     # हर पंक्ति के अर्थ से मेल खाता चित्र (AI कुंजी हो तो); वरना मानक आइकन
     try:
         import illustrate
