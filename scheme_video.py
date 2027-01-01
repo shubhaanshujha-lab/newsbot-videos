@@ -22,17 +22,21 @@ SOLAR = (f'<circle cx="96" cy="-100" r="34" fill="#E9A03B" {_S}/>'
 
 def scenes_from(d):
     sc = [{"kind": "title", "headline": d["name"], "bullets": [d["tagline"]], "motif": d.get("motif", "vote"), "narration": d["intro_voice"]}]
-    b = d["benefit"]
-    sc.append({"kind": "stat", "headline": b["heading"], "stat": {"value": b["value"], "label": b["label"]}, "motif": "money", "narration": b["voice"]})
+    b = d.get("benefit") or {}
+    if b.get("value"):
+        sc.append({"kind": "stat", "headline": b["heading"], "stat": {"value": b["value"], "label": b["label"]}, "motif": "money", "narration": b["voice"]})
     for key, motif in (("amounts", "bolt"), ("eligibility", "people"), ("apply", "phone")):
-        s = d[key]
-        sc.append({"kind": "point", "headline": s["heading"], "bullets": s["points"], "motif": motif, "narration": s["voice"]})
-    x = d["last_date"]
-    sc.append({"kind": "stat", "headline": x["heading"], "stat": {"value": x["value"], "label": x["label"]}, "motif": "calendar", "narration": x["voice"]})
+        s = d.get(key) or {}
+        if s.get("points"):   # स्रोत में जानकारी न हो तो दृश्य छोड़ें
+            sc.append({"kind": "point", "headline": s["heading"], "bullets": s["points"], "motif": motif, "narration": s["voice"]})
+    x = d.get("last_date") or {}
+    if x.get("value"):
+        sc.append({"kind": "stat", "headline": x["heading"], "stat": {"value": x["value"], "label": x["label"]}, "motif": "calendar", "narration": x["voice"]})
     sc.append({"kind": "outro", "headline": "", "narration": ""})
     if d.get("art") == "solar":
         for k in (0, 2):
-            sc[k]["art"] = SOLAR
+            if k < len(sc) - 1:
+                sc[k]["art"] = SOLAR
     return sc
 
 
