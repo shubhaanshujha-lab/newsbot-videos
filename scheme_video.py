@@ -5,7 +5,7 @@ import io, json, os, subprocess, sys, tempfile
 import requests
 from PIL import Image
 import flat2d_news as F
-import freevoice
+import gvoice
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -74,7 +74,7 @@ def main(src, out):
         voices = {}
         for i, sc in enumerate(scenes):
             a = os.path.join(tmp, f"a{i}.mp3")
-            if sc["narration"] and freevoice.make(sc["narration"], d.get("voice", "female"), a):
+            if sc["narration"] and gvoice.make(sc["narration"], d.get("voice", "female"), a):
                 voices[i] = a
         with F.Renderer(tmp) as R:
             for i, sc in enumerate(scenes):
