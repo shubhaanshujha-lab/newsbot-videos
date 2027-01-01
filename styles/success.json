@@ -1,0 +1,52 @@
+{
+ "type": "success",
+ "brand": {
+  "name": "Global Vision",
+  "site": "glovis.in",
+  "color": "#3b5bff",
+  "logo": "https://glovis.in/uploads/brand/logo-mark.png"
+ },
+ "source": "काल्पनिक नमूना — असली व्यक्ति नहीं",
+ "checked_on": "01-01-2027",
+ "voice": "female",
+ "scenes": [
+  {
+   "kind": "cover",
+   "headline": "गाँव से शुरू हुआ अपना काम",
+   "tag": "सफलता की कहानी (नमूना)",
+   "narration": "यह एक काल्पनिक कहानी है, जो इस शैली को दिखाने के लिए बनाई गई है।",
+   "motif": "work"
+  },
+  {
+   "kind": "facts",
+   "headline": "चुनौती",
+   "bullets": [
+    "सीमित साधन",
+    "बाज़ार की जानकारी कम"
+   ],
+   "narration": "शुरुआत में साधन कम थे और बाज़ार की जानकारी भी नहीं थी।",
+   "motif": "shield"
+  },
+  {
+   "kind": "facts",
+   "headline": "बदलाव के कदम",
+   "bullets": [
+    "प्रशिक्षण लिया",
+    "छोटा काम शुरू किया",
+    "ऑनलाइन ग्राहक जोड़े"
+   ],
+   "narration": "प्रशिक्षण लिया, छोटे स्तर से शुरुआत की और धीरे धीरे नए ग्राहक जोड़े।",
+   "motif": "work"
+  },
+  {
+   "kind": "stat",
+   "headline": "आज",
+   "stat": {
+    "value": "5 लोग",
+    "label": "इस काम से जुड़े (काल्पनिक)"
+   },
+   "narration": "आज इस काल्पनिक इकाई से पाँच लोगों को काम मिला है।",
+   "motif": "people"
+  }
+ ]
+}

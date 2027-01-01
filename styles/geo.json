@@ -1,0 +1,53 @@
+{
+ "type": "geo",
+ "brand": {
+  "name": "VBFC",
+  "site": "vbfc.org.in",
+  "color": "#1f6f43",
+  "logo": "assets/logos/vbfc.png",
+  "full": "Viksit Bharat Fourth Column Welfare Foundation"
+ },
+ "source": "स्रोत: incredibleindia.gov.in, bastar.gov.in",
+ "checked_on": "01-01-2027",
+ "voice": "female",
+ "scenes": [
+  {
+   "kind": "cover",
+   "headline": "चित्रकोट जलप्रपात",
+   "tag": "बस्तर का भूगोल",
+   "narration": "आइए जानें बस्तर के प्रसिद्ध चित्रकोट जलप्रपात को।",
+   "motif": "water"
+  },
+  {
+   "kind": "facts",
+   "headline": "कहाँ है?",
+   "bullets": [
+    "इंद्रावती नदी पर",
+    "बस्तर ज़िला, छत्तीसगढ़",
+    "जगदलपुर से लगभग 38 कि.मी."
+   ],
+   "narration": "यह बस्तर ज़िले में इंद्रावती नदी पर, जगदलपुर से लगभग अड़तीस किलोमीटर दूर है।",
+   "motif": "globe"
+  },
+  {
+   "kind": "stat",
+   "headline": "ऊँचाई",
+   "stat": {
+    "value": "29 मीटर",
+    "label": "लगभग (करीब 95 फ़ुट)"
+   },
+   "narration": "यहाँ नदी लगभग उनतीस मीटर की ऊँचाई से गिरती है।",
+   "motif": "water"
+  },
+  {
+   "kind": "facts",
+   "headline": "ख़ास बात",
+   "bullets": [
+    "घोड़े की नाल जैसा आकार",
+    "बरसात में लगभग 300 मीटर चौड़ा"
+   ],
+   "narration": "घोड़े की नाल जैसा यह झरना बरसात में लगभग तीन सौ मीटर तक फैल जाता है।",
+   "motif": "weather"
+  }
+ ]
+}

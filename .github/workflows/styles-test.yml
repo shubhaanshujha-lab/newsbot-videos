@@ -1,0 +1,39 @@
+name: नई शैलियों की जाँच
+
+on:
+  push:
+    branches: [styles]
+
+permissions:
+  contents: read
+
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends ffmpeg libraqm0
+          pip install -q -r requirements.txt
+      - name: Make sample videos
+        run: |
+          set -o pipefail
+          mkdir -p videos
+          fail=0
+          for k in tech geo timeline person success; do
+            python scheme_video.py "styles/$k.json" "videos/$k.mp4" | tee run.log || fail=1
+            if grep -q "बिना आवाज़" run.log; then echo "आवाज़ नहीं बनी"; fail=1; fi
+          done
+          exit $fail
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: style-samples
+          path: videos/
+          retention-days: 7

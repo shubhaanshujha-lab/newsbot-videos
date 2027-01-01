@@ -189,6 +189,47 @@ function build(){
  const [L,fs]=fitLines(hl,sc.kind==='title'?96:76,620,sc.kind==='title'?3:2,44);
  const m=D.motif;
  if(sc.kind==='outro'){return {els:[], outro:true}}
+ if(B.theme){
+  const K=B.theme, ink=B.ink, card=B.card, A=B.accent;
+  const box=(x,y,w,h,f,st)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="26" fill="${f}" stroke="${st||'none'}" stroke-width="4"/>`;
+  // पृष्ठभूमि की सजावट
+  let d='';
+  if(K==='tech'){for(let x=40;x<720;x+=80)d+=`<path d="M${x} 112 V1070" stroke="${B.dot}" stroke-width="2"/>`;for(let y=150;y<1070;y+=80)d+=`<path d="M0 ${y} H720" stroke="${B.dot}" stroke-width="2"/>`;
+   d+=`<path d="M0 960 H130 L180 1010 H420 M720 150 H650 L625 126 H540" fill="none" stroke="${A}" stroke-width="4" opacity="0.7"/><circle cx="420" cy="1010" r="9" fill="${A}"/><circle cx="540" cy="126" r="9" fill="${A}"/>`;}
+  if(K==='geo'){for(let k=0;k<6;k++)d+=`<path d="M-20 ${860+k*38} C160 ${780+k*38} 300 ${960+k*30} 470 ${870+k*34} S700 ${820+k*38} 760 ${880+k*36}" fill="none" stroke="${k==2?A:B.dot}" stroke-width="${k==2?22:4}" opacity="${k==2?0.55:1}"/>`;}
+  if(K==='timeline'){for(let x=30;x<720;x+=55)d+=`<path d="M${x} 118 v${x%%110===30?22:12}" stroke="${B.sub}" stroke-width="4" opacity="0.5"/>`;d+=`<path d="M0 118 H720" stroke="${B.sub}" stroke-width="4" opacity="0.5"/>`;}
+  if(K==='person'){d+=box(22,118,676,946,'none',A)+`<rect x="36" y="132" width="648" height="918" rx="18" fill="none" stroke="${A}" stroke-width="1.5" opacity="0.6"/>`;}
+  if(K==='success'){for(let k=0;k<13;k++){const g=Math.PI*(1+k/12);d+=`<path d="M360 1060 L${360+Math.cos(g)*700} ${1060+Math.sin(g)*700} L${360+Math.cos(g+0.12)*700} ${1060+Math.sin(g+0.12)*700}Z" fill="${B.dot}" opacity="0.55"/>`;}
+   for(let k=0;k<4;k++)d+=`<rect x="${90+k*140}" y="${1030-k*34}" width="120" height="${30+k*34}" rx="8" fill="${A}" opacity="${0.35+k*0.2}"/>`;}
+  els.push([0,'fade',d]);
+  const chip=(y,t)=>pill(360,y,Math.max(220,50+t.length*24),t,A,K==='tech'?'#06121F':'#fff',30);
+  if(sc.kind==='cover'){
+   els.push([0.1,'pop',chip(190,sc.tag||B.label)]);
+   const [tt,ts]=fitLines(hl,76,620,4,44);
+   els.push([0.35,'rise',LINES(360,320,tt,ts,B.title,ts*1.25)]);
+   const cy=Math.max(720,320+tt.length*ts*1.25+170);
+   if(sc.initials) els.push([0.9,'pop',`<circle cx="360" cy="${cy}" r="150" fill="${card}"/><circle cx="360" cy="${cy}" r="170" fill="none" stroke="${A}" stroke-width="6"/>`+T(360,cy+22,sc.initials,66,ink)]);
+   else els.push([0.9,'pop',`<circle cx="360" cy="${cy}" r="150" fill="${card}" opacity="0.9"/>`+shapeS(m,360,cy,1.25)]);
+  } else {
+   const [hh,hs]=fitLines(hl,56,620,2,38);
+   els.push([0.05,'rise',LINES(360,205,hh,hs,B.title,hs*1.2)]);
+   if(sc.kind==='stat'){
+    const [vl,vs]=fitLines(sc.stat.value,170,560,1,70), [ll,ls]=fitLines(sc.stat.label,46,560,2,32);
+    els.push([0.35,'pop',box(60,330,600,420,card,A)+T(360,540,vl[0],vs,K==='tech'?A:ink)+LINES(360,640,ll,ls,ink,ls*1.25)]);
+    els.push([1.1,'pop',shape(m,360,920)]);
+   } else if(sc.kind==='timeline'){
+    const ev=sc.events||[], gap=Math.min(240,700/Math.max(1,ev.length));
+    els.push([0.2,'fade',`<path d="M110 340 V${340+gap*(ev.length-1)+60}" stroke="${A}" stroke-width="10" stroke-linecap="round"/>`]);
+    ev.forEach((e,k)=>{const y=370+k*gap, [el,es]=fitLines(e[1],36,440,3,26);
+     els.push([0.5+k*1.4,'rise',`<circle cx="110" cy="${y}" r="24" fill="${card}" stroke="${A}" stroke-width="10"/>`+box(160,y-58,520,gap-30,card,A)+`<text x="186" y="${y-12}" font-size="36" style="font-weight:800;fill:${K==='tech'?A:A}">${e[0]}</text>`+el.map((l,j)=>`<text x="186" y="${y+36+j*(es*1.25)}" font-size="${es}" style="font-weight:700;fill:${ink}">${l}</text>`).join('')]);});
+   } else {
+    bl.forEach((b,k)=>{const y=340+k*178, [bt,bs]=fitLines(b,40,460,3,28);
+     els.push([0.5+k*0.9,'rise',box(50,y,620,150,card,A)+`<circle cx="120" cy="${y+75}" r="38" fill="${A}"/>`+T(120,y+89,String(k+1),40,'#fff')+bt.map((l,j)=>`<text x="185" y="${y+75+bs*0.35+(j-(bt.length-1)/2)*bs*1.25}" font-size="${bs}" style="font-weight:700;fill:${ink}">${l}</text>`).join('')]);});
+    els.push([0.5+bl.length*0.9,'pop',shapeS(m,360,Math.min(960,340+bl.length*178+140),bl.length>2?0.8:1.2)]);
+   }
+  }
+  return {els};
+ }
  if(B.crime){
   const paper='#F3EBD8', ink='#1D1A16';
   const [cl,cs]=fitLines(hl,58,560,5,36); const lh=cs*1.3;

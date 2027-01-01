@@ -6,6 +6,7 @@ import requests
 from PIL import Image
 import flat2d_news as F
 import freevoice
+from style_themes import THEMES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -67,7 +68,11 @@ def main(src, out):
     brand = F.brand_from(dict(d["brand"], logo_path=logo_path(d["brand"].get("logo"), logo_dir)))
     brand["full"] = d["brand"].get("full", "")
     brand["endline"], brand["endline2"] = d["source"], "जानकारी की तारीख़: " + d["checked_on"]
-    scenes = scenes_from(d)
+    if d.get("type"):   # अन्य शैलियाँ: दृश्य सीधे JSON से
+        brand.update(THEMES[d["type"]], theme=d["type"], endbg=THEMES[d["type"]]["bar"])
+        scenes = d["scenes"] + [{"kind": "outro", "headline": "", "narration": ""}]
+    else:
+        scenes = scenes_from(d)
     with tempfile.TemporaryDirectory() as tmp:
         clips = []
         # आवाज़ ब्राउज़र खुलने से पहले बनाएँ (edge-tts और Playwright एक साथ नहीं चलते)

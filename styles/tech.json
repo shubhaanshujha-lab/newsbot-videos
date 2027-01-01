@@ -1,0 +1,52 @@
+{
+ "type": "tech",
+ "brand": {
+  "name": "Global Vision",
+  "site": "glovis.in",
+  "color": "#3b5bff",
+  "logo": "https://glovis.in/uploads/brand/logo-mark.png"
+ },
+ "source": "स्रोत: npci.org.in, pib.gov.in",
+ "checked_on": "01-01-2027",
+ "voice": "female",
+ "scenes": [
+  {
+   "kind": "cover",
+   "headline": "UPI कैसे काम करता है?",
+   "tag": "टेक समझें",
+   "narration": "यू पी आई से पैसे कुछ ही पल में एक बैंक से दूसरे बैंक पहुँच जाते हैं।",
+   "motif": "phone"
+  },
+  {
+   "kind": "facts",
+   "headline": "भुगतान के तीन कदम",
+   "bullets": [
+    "क्यूआर स्कैन करें या आईडी लिखें",
+    "राशि भरें",
+    "अपना यूपीआई पिन डालें"
+   ],
+   "narration": "क्यूआर स्कैन कीजिए, राशि भरिए और अपना पिन डालकर भुगतान कीजिए।",
+   "motif": "phone"
+  },
+  {
+   "kind": "stat",
+   "headline": "शुरुआत",
+   "stat": {
+    "value": "2016",
+    "label": "भारत में UPI शुरू हुआ"
+   },
+   "narration": "भारत में इस सेवा की शुरुआत दो हज़ार सोलह में हुई।",
+   "motif": "calendar"
+  },
+  {
+   "kind": "facts",
+   "headline": "सावधानी रखें",
+   "bullets": [
+    "पैसे पाने के लिए पिन नहीं लगता",
+    "पिन या ओटीपी किसी को न बताएँ"
+   ],
+   "narration": "याद रखें, पैसे पाने के लिए पिन नहीं डालना होता। पिन किसी को न बताएँ।",
+   "motif": "shield"
+  }
+ ]
+}
