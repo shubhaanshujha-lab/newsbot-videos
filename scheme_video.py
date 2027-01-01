@@ -1,7 +1,9 @@
 """शासकीय योजना टेम्पलेट (flat 2D) — JSON से वीडियो।
 चलाएँ: python scheme_video.py scheme_surya_ghar.json out.mp4
 """
-import json, os, subprocess, sys, tempfile
+import io, json, os, subprocess, sys, tempfile
+import requests
+from PIL import Image
 import flat2d_news as F
 import freevoice
 
@@ -38,9 +40,28 @@ def probe(p):
     return float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", p]))
 
 
+def logo_path(ref, tmp):
+    """brand.logo = रिपॉज़िटरी की फ़ाइल या वेबसाइट का https पता"""
+    if not ref:
+        return ""
+    if ref.startswith("https://"):
+        r = requests.get(ref, timeout=60, headers={"User-Agent": "NewsBot-VideoWorker/1.0"})
+        r.raise_for_status()
+        p = os.path.join(tmp, "logo.png")
+        Image.open(io.BytesIO(r.content)).save(p)   # तस्वीर न हो तो यहीं रुकेगा
+        print("लोगो:", Image.open(p).size)
+        return p
+    p = os.path.join(HERE, ref)
+    if not os.path.exists(p):
+        raise SystemExit("लोगो फ़ाइल नहीं मिली: " + ref)
+    return p
+
+
 def main(src, out):
     d = json.load(open(src, encoding="utf-8"))
-    brand = F.brand_from(d["brand"])
+    logo_dir = tempfile.mkdtemp()
+    brand = F.brand_from(dict(d["brand"], logo_path=logo_path(d["brand"].get("logo"), logo_dir)))
+    brand["full"] = d["brand"].get("full", "")
     brand["endline"], brand["endline2"] = d["source"], "जानकारी की तारीख़: " + d["checked_on"]
     scenes = scenes_from(d)
     with tempfile.TemporaryDirectory() as tmp:
