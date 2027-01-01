@@ -11,6 +11,9 @@ import re
 
 LEAD = 0.3      # आवाज़ इतनी देर से शुरू होती है (join_mux का adelay)
 OUTRO = 2.8
+LOCK = ('<path d="M-52 -10 V-52 a52 52 0 0 1 104 0 V-10" fill="none" stroke="#C9A66B" stroke-width="22"/>'
+        '<rect x="-82" y="-20" width="164" height="128" rx="18" fill="#F3EBD8" stroke="#2B2118" stroke-width="5"/>'
+        '<circle cx="0" cy="30" r="17" fill="#2B2118"/><rect x="-7" y="36" width="14" height="40" rx="6" fill="#2B2118"/>')
 NOTE = "आरोप अभी न्यायालय में सिद्ध नहीं हुए हैं"
 IMAGE_RULE = ("CRIME NEWS. This overrides the rules about people above: show NO people at all, no faces, bodies, hands or silhouettes, "
               "no victims, no suspects, no police. Show only the place or the objects involved (for example playing cards on a mat, "

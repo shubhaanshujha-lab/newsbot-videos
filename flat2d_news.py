@@ -189,6 +189,20 @@ function build(){
  const [L,fs]=fitLines(hl,sc.kind==='title'?96:76,620,sc.kind==='title'?3:2,44);
  const m=D.motif;
  if(sc.kind==='outro'){return {els:[], outro:true}}
+ if(B.crime){
+  const paper='#F3EBD8', ink='#1D1A16';
+  const [cl,cs]=fitLines(hl,58,560,5,36); const lh=cs*1.3;
+  const top=320+Math.max(0,(5-cl.length))*lh*0.35;
+  let tape='<g transform="rotate(-3 360 160)"><rect x="-40" y="128" width="800" height="54" fill="#F2B705"/>';
+  for(let x=-40;x<760;x+=46)tape+=`<path d="M${x} 128 h18 l-14 12 h-18z M${x} 170 h18 l-14 12 h-18z" fill="#111"/>`;
+  tape+=T(360,167,'क्राइम डायरी',34,'#111')+'</g>';
+  els.push([0,'fade',tape]);
+  els.push([0.1,'drop',`<g><path d="M48 262 v-34 a16 16 0 0 1 16 -16 h300 l34 50z" fill="#C9A66B"/><rect x="40" y="258" width="640" height="560" rx="18" fill="#C9A66B"/><rect x="56" y="274" width="608" height="528" rx="8" fill="${paper}"/></g>`+(sc.meta?T(205,248,sc.meta,sc.meta.length>24?20:24,ink):'')]);
+  els.push([0.45,'rise',LINES(360,top+60,cl,cs,ink,lh)]);
+  if(sc.num)els.push([0.75,'pop',`<g transform="rotate(-8 590 300)"><rect x="516" y="272" width="150" height="56" rx="10" fill="${B.accent}"/>${T(591,310,'ख़बर '+sc.num+'/'+sc.total,28,'#fff')}</g>`]);
+  els.push([0.9,'pop',`<circle cx="360" cy="950" r="112" fill="${paper}" opacity="0.12"/>`+shapeS(m,360,950,1.0)]);
+  return {els};
+ }
  if(sc.kind==='title'){
   els.push([0,'fade',ground(1000)]);
   els.push([0.15,'rise',LINES(360,250,L,fs,B.title,fs*1.15)]);
@@ -319,7 +333,7 @@ class Renderer:
 
     def scene(self, brand: dict, sc: dict, i: int, lead: float, dur: float, out: str, still_at=None) -> None:
         """दृश्य sc का मौन वीडियो out (mp4) में; still_at=सेकंड हो तो सिर्फ़ उस पल का JPEG out में।"""
-        data = {"sc": sc, "i": i, "dur": dur, "motif": pick_motif(sc, i), "art": sc.get("art"),
+        data = {"sc": sc, "i": i, "dur": dur, "motif": sc.get("motif") or pick_motif(sc, i), "art": sc.get("art"),
                 "meta": sc.get("meta") or "",
                 "caps": [[round(t, 3), ln] for t, ln in caption_pages(sc.get("narration") or "", lead, dur)] if sc.get("narration") else []}
         hp = os.path.join(self.work, f"f2d_{i}.html")
@@ -383,6 +397,17 @@ def render_flat2d(job: dict, brand: dict, out_path: str, audio_path, music_path,
     if lines and crime_video.is_crime(job):
         scenes = crime_video.scenes(job, scenes)
         b["endline"] = crime_video.NOTE
+        b.update(crime=1, bg="#14181F", dot="#262D39", title="#F4EFE3", sub="#C9C2B2", bar="#07090C", endbg="#14181F")
+        inner = scenes[:-1]
+        for n, sc in enumerate(inner, 1):
+            sc.update(kind="news" if n > 1 else "title", meta=meta, num=n, total=len(inner))
+            # अपराध की ख़बर में सिर्फ़ वस्तु वाले चित्र (लोग नहीं)
+            h = sc.get("headline") or ""
+            sc["motif"] = next((m for m, rx in (("vehicle", r"वाहन|बाइक|दोपहिया|कार |ट्रक|सड़क|दुर्घटना|टक्कर"),
+                                               ("phone", r"मोबाइल|फ़ोन|फोन|ऑनलाइन|साइबर|ओटीपी"),
+                                               ("money", r"₹|रुपय|राशि|नकद|बैंक|ठगी|जुआ|सट्टा")) if re.search(rx, h)), "shield")
+            if sc["motif"] == "shield":   # टिक वाली ढाल की जगह ताला
+                sc["art"] = crime_video.LOCK
     # हर पंक्ति के अर्थ से मेल खाता चित्र (AI कुंजी हो तो); वरना मानक आइकन
     try:
         import illustrate
