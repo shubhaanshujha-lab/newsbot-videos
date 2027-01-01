@@ -2,7 +2,7 @@ name: परीक्षण — अपना मुफ़्त चित्र-
 on:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   sdxl:
     runs-on: ubuntu-latest
@@ -28,9 +28,9 @@ jobs:
           nproc; free -g; grep -o -m1 'avx512[a-z]*\|avx2' /proc/cpuinfo | sort -u
           curl -s -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/leejet/stable-diffusion.cpp/releases/latest > rel.json
           jq -r '.tag_name, (.assets[].name)' rel.json
-          URL=$(jq -r '[.assets[] | select(.name|test("Linux.*x64";"i")) | select(.name|test("vulkan|cuda|rocm|sycl";"i")|not)] | (map(select(.name|test("avx2";"i"))) + .)[0].browser_download_url' rel.json)
+          URL=$(jq -r '[.assets[] | select(.name|test("Linux.*(x86_64|x64)";"i")) | select(.name|test("vulkan|cuda|rocm|sycl";"i")|not)] | (map(select(.name|test("avx2";"i"))) + .)[0].browser_download_url' rel.json)
           echo "$URL"; curl -sL "$URL" -o sd.zip && mkdir -p sdbin && unzip -q sd.zip -d sdbin && find sdbin -maxdepth 3 -type f | head
-          SD=$(find sdbin -type f \( -name sd -o -name sd-cli -o -name 'sd*' \) -perm -u+x | head -1); echo "SD=$SD" >> $GITHUB_ENV
+          SD=$(realpath $(find sdbin -type f \( -name sd -o -name sd-cli \) | head -1)); chmod +x "$SD"; export LD_LIBRARY_PATH=$(dirname $SD); echo "LD_LIBRARY_PATH=$(dirname $SD)" >> $GITHUB_ENV; echo "SD=$SD" >> $GITHUB_ENV
       - name: मॉडल (FLUX.1-schnell Apache-2.0, GGUF)
         run: |
           mkdir -p m && cd m
@@ -43,3 +43,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: flux, path: out/, retention-days: 3 }
+  publish:
+    needs: [sdxl, flux]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: res }
+      - name: नमूने imgtest शाखा में (देखने के लिए)
+        run: |
+          cd res && git init -q -b imgtest && git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add -A && git commit -qm "नमूने" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" imgtest
