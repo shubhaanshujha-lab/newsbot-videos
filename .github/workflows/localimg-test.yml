@@ -1,10 +1,13 @@
 name: परीक्षण — अपना मुफ़्त चित्र-मॉडल (CPU)
 on:
   workflow_dispatch:
+    inputs:
+      only: { description: 'sdxl / flux / दोनों', default: 'both' }
 permissions:
   contents: write
 jobs:
   sdxl:
+    if: inputs.only != 'flux'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -16,6 +19,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: sdxl, path: out/, retention-days: 3 }
   flux:
+    if: inputs.only != 'sdxl'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -37,8 +41,8 @@ jobs:
           curl -sL -o flux1-schnell-Q4_0.gguf https://huggingface.co/city96/FLUX.1-schnell-gguf/resolve/main/flux1-schnell-Q4_0.gguf
           curl -sL -o t5xxl-Q4_K_M.gguf https://huggingface.co/city96/t5-v1_1-xxl-encoder-gguf/resolve/main/t5-v1_1-xxl-encoder-Q4_K_M.gguf
           curl -sL -o clip_l.safetensors https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors
-          curl -sL -o ae.safetensors https://huggingface.co/black-forest-labs/FLUX.1-schnell/resolve/main/ae.safetensors
-          ls -la
+          curl -sL -o ae.safetensors https://huggingface.co/second-state/FLUX.1-schnell-GGUF/resolve/main/ae.safetensors
+          ls -la; head -c 200 ae.safetensors | od -c | head -3
       - run: python tools/localimg_test.py flux "$SD"
       - uses: actions/upload-artifact@v4
         if: always()
