@@ -11,6 +11,10 @@ jobs:
   sample:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        style: [tech, geo, timeline, person, success]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -21,19 +25,34 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends ffmpeg libraqm0
           pip install -q -r requirements.txt
-      - name: Make sample videos
+      - name: Make sample video
         run: |
           set -o pipefail
           mkdir -p videos
-          fail=0
-          for k in tech geo timeline person success; do
-            python scheme_video.py "styles/$k.json" "videos/$k.mp4" | tee run.log || fail=1
-            if grep -q "बिना आवाज़" run.log; then echo "आवाज़ नहीं बनी"; fail=1; fi
-          done
-          exit $fail
+          python scheme_video.py "styles/${{ matrix.style }}.json" "videos/${{ matrix.style }}.mp4" | tee run.log
+          if grep -q "बिना आवाज़" run.log; then echo "आवाज़ नहीं बनी"; exit 1; fi
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: style-samples
+          name: style-${{ matrix.style }}
           path: videos/
           retention-days: 7
+
+  collect:
+    needs: sample
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # सिर्फ़ नमूने अस्थायी शाखा में रखने के लिए
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: /tmp/got
+          merge-multiple: true
+      - name: Put samples on a temporary branch
+        run: |
+          git switch -q --orphan style-samples
+          cp /tmp/got/*.mp4 .
+          git add *.mp4
+          git -c user.name=samples -c user.email=samples@users.noreply.github.com commit -qm "अस्थायी नमूने"
+          git push -qf origin style-samples
