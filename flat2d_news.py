@@ -200,7 +200,7 @@ function build(){
   els.push([0.1,'drop',`<g><path d="M48 262 v-34 a16 16 0 0 1 16 -16 h300 l34 50z" fill="#C9A66B"/><rect x="40" y="258" width="640" height="560" rx="18" fill="#C9A66B"/><rect x="56" y="274" width="608" height="528" rx="8" fill="${paper}"/></g>`+(sc.meta?T(205,248,sc.meta,sc.meta.length>24?20:24,ink):'')]);
   els.push([0.45,'rise',LINES(360,top+60,cl,cs,ink,lh)]);
   if(sc.num)els.push([0.75,'pop',`<g transform="rotate(-8 590 300)"><rect x="516" y="272" width="150" height="56" rx="10" fill="${B.accent}"/>${T(591,310,'ख़बर '+sc.num+'/'+sc.total,28,'#fff')}</g>`]);
-  els.push([0.9,'pop',`<circle cx="360" cy="950" r="112" fill="${paper}" opacity="0.12"/>`+shapeS(m,360,950,1.0)]);
+  if(!B.adstrip)els.push([0.9,'pop',`<circle cx="360" cy="950" r="112" fill="${paper}" opacity="0.12"/>`+shapeS(m,360,950,1.0)]);
   return {els};
  }
  if(sc.kind==='title'){
@@ -257,8 +257,9 @@ function chrome(t){
  // कैप्शन
  let cur=D.caps[0]||[0,['']];for(const c of D.caps){if(t>=c[0])cur=c}
  const show=D.caps.length>0&&t>=D.caps[0][0];
- if(show&&!SC.outro){s+=`<rect x="36" y="1086" width="648" height="150" rx="26" fill="${B.bar}"/><rect x="36" y="1086" width="648" height="8" rx="4" fill="${B.accent}"/>`;
-  cur[1].slice(0,2).forEach((l,k)=>{s+=`<text class="s" x="360" y="${1148+k*54}" font-size="34" style="fill:#fff">${l}</text>`})}
+ const cy=B.adstrip?866:1086;   // विज्ञापन पट्टी हो तो कैप्शन उसके ऊपर
+ if(show&&!SC.outro){s+=`<rect x="36" y="${cy}" width="648" height="150" rx="26" fill="${B.bar}"/><rect x="36" y="${cy}" width="648" height="8" rx="4" fill="${B.accent}"/>`;
+  cur[1].slice(0,2).forEach((l,k)=>{s+=`<text class="s" x="360" y="${cy+62+k*54}" font-size="34" style="fill:#fff">${l}</text>`})}
  s+=`<text x="360" y="1262" class="s" font-size="22" style="fill:${B.sub}">${B.foot}</text>`;
  s+=`<rect x="0" y="0" width="720" height="14" fill="${B.dot}"/><rect x="0" y="0" width="${720*pr}" height="14" fill="${B.accent}"/>`;
  return s;
@@ -397,6 +398,8 @@ def render_flat2d(job: dict, brand: dict, out_path: str, audio_path, music_path,
     if lines and crime_video.is_crime(job):
         scenes = crime_video.scenes(job, scenes)
         b["endline"] = crime_video.NOTE
+        import strips
+        b["adstrip"] = 1 if strips._S.get("bls") else 0
         b.update(crime=1, bg="#14181F", dot="#262D39", title="#F4EFE3", sub="#C9C2B2", bar="#07090C", endbg="#14181F")
         inner = scenes[:-1]
         for n, sc in enumerate(inner, 1):
