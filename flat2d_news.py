@@ -148,7 +148,7 @@ const stroke=`stroke="${C.ink}" stroke-width="5" stroke-linejoin="round"`;
 const person=(x,y,col,s=1)=>`<g transform="translate(${x} ${y}) scale(${s})"><rect x="-24" y="-52" width="48" height="52" rx="20" fill="${col}" ${stroke}/><circle cx="0" cy="-74" r="22" fill="#F1C9A0" ${stroke}/><path d="M-22 -80 q22 -26 44 0" fill="${C.ink}"/></g>`;
 const hut=(x,y,s=1,col=C.c2)=>`<g transform="translate(${x} ${y}) scale(${s})"><rect x="-50" y="-60" width="100" height="60" fill="${C.sand}" ${stroke}/><path d="M-66 -58 L0 -118 L66 -58 Z" fill="${col}" ${stroke}/><rect x="-14" y="-38" width="28" height="38" fill="${C.ink}"/></g>`;
 const tree=(x,y,s=1)=>`<g transform="translate(${x} ${y}) scale(${s})"><rect x="-10" y="-80" width="20" height="80" fill="#7A4B2E" ${stroke}/><circle cx="0" cy="-116" r="58" fill="#4E8B52" ${stroke}/></g>`;
-const ground=(y)=>`<rect x="0" y="${y}" width="720" height="${1060-y}" fill="${C.sand}"/><rect x="0" y="${y}" width="720" height="8" fill="${C.ink}"/>`;
+const ground=(y)=>`<rect x="-80" y="${y}" width="880" height="${1060-y}" fill="${C.sand}"/><rect x="-80" y="${y}" width="880" height="8" fill="${C.ink}"/>`;
 const pill=(x,y,w,txt,col,fg,sz)=>`<g><rect x="${x-w/2}" y="${y-38}" width="${w}" height="68" rx="34" fill="${col}" ${stroke}/>${T(x,y+12,txt,sz||36,fg||'#fff')}</g>`;
 const coin=(x,y,r,sym)=>`<g><circle cx="${x}" cy="${y}" r="${r}" fill="${C.gold}" ${stroke}/>${T(x,y+r*0.35,sym||'₹',r*1.1)}</g>`;
 const MOT={
@@ -191,16 +191,17 @@ function build(){
  if(sc.kind==='outro'){return {els:[], outro:true}}
  if(B.crime){
   const paper='#F3EBD8', ink='#1D1A16';
-  const [cl,cs]=fitLines(hl,58,560,5,36); const lh=cs*1.3;
-  const top=320+Math.max(0,(5-cl.length))*lh*0.35;
+  const [cl,cs]=fitLines(hl,B.adstrip?50:58,560,B.adstrip?4:5,B.adstrip?30:36); const lh=cs*1.3;
+  const top=B.adstrip?300+Math.max(0,(4-cl.length))*lh*0.4:320+Math.max(0,(5-cl.length))*lh*0.35;
   let tape='<g transform="rotate(-3 360 160)"><rect x="-40" y="128" width="800" height="54" fill="#F2B705"/>';
   for(let x=-40;x<760;x+=46)tape+=`<path d="M${x} 128 h18 l-14 12 h-18z M${x} 170 h18 l-14 12 h-18z" fill="#111"/>`;
   tape+=T(360,167,'क्राइम डायरी',34,'#111')+'</g>';
   els.push([0,'fade',tape]);
-  els.push([0.1,'drop',`<g><path d="M48 262 v-34 a16 16 0 0 1 16 -16 h300 l34 50z" fill="#C9A66B"/><rect x="40" y="258" width="640" height="560" rx="18" fill="#C9A66B"/><rect x="56" y="274" width="608" height="528" rx="8" fill="${paper}"/></g>`+(sc.meta?T(205,248,sc.meta,sc.meta.length>24?20:24,ink):'')]);
+  els.push([0.1,'drop',`<g><path d="M48 262 v-34 a16 16 0 0 1 16 -16 h300 l34 50z" fill="#C9A66B"/><rect x="40" y="258" width="640" height="${B.adstrip?385:560}" rx="18" fill="#C9A66B"/><rect x="56" y="274" width="608" height="${B.adstrip?353:528}" rx="8" fill="${paper}"/></g>`+(sc.meta?T(205,248,sc.meta,sc.meta.length>24?20:24,ink):'')]);
   els.push([0.45,'rise',LINES(360,top+60,cl,cs,ink,lh)]);
   if(sc.num)els.push([0.75,'pop',`<g transform="rotate(-8 590 300)"><rect x="516" y="272" width="150" height="56" rx="10" fill="${B.accent}"/>${T(591,310,'ख़बर '+sc.num+'/'+sc.total,28,'#fff')}</g>`]);
-  if(!B.adstrip)els.push([0.9,'pop',`<circle cx="360" cy="950" r="112" fill="${paper}" opacity="0.12"/>`+shapeS(m,360,950,1.0)]);
+  const iy=B.adstrip?757:950, ik=B.adstrip?0.72:1;
+  els.push([0.9,'pop',`<circle cx="360" cy="${iy}" r="${112*ik}" fill="${paper}" opacity="0.12"/>`+shapeS(m,360,iy,ik)]);
   return {els};
  }
  if(sc.kind==='title'){
@@ -257,11 +258,13 @@ function chrome(t){
  // कैप्शन
  let cur=D.caps[0]||[0,['']];for(const c of D.caps){if(t>=c[0])cur=c}
  const show=D.caps.length>0&&t>=D.caps[0][0];
- const cy=B.adstrip?866:1086;   // विज्ञापन पट्टी हो तो कैप्शन उसके ऊपर
+ const cy=B.adstrip&&B.crime?872:1086;   // विज्ञापन पट्टी हो तो कैप्शन उसके ऊपर
  if(show&&!SC.outro){s+=`<rect x="36" y="${cy}" width="648" height="150" rx="26" fill="${B.bar}"/><rect x="36" y="${cy}" width="648" height="8" rx="4" fill="${B.accent}"/>`;
   cur[1].slice(0,2).forEach((l,k)=>{s+=`<text class="s" x="360" y="${cy+62+k*54}" font-size="34" style="fill:#fff">${l}</text>`})}
+ if(B.adstrip&&!B.crime)s+=`<g transform="scale(1.190476) translate(-57.6 0)">`;
  s+=`<text x="360" y="1262" class="s" font-size="22" style="fill:${B.sub}">${B.foot}</text>`;
  s+=`<rect x="0" y="0" width="720" height="14" fill="${B.dot}"/><rect x="0" y="0" width="${720*pr}" height="14" fill="${B.accent}"/>`;
+ if(B.adstrip&&!B.crime)s+='</g>';
  return s;
 }
 function outro(t){
@@ -284,6 +287,9 @@ function render(t){
  if(SC.outro){sc.innerHTML='';ch.innerHTML=outro(t);return}
  sc.innerHTML=SC.els.map(e=>fx(e,t)).join('');
  ch.innerHTML=chrome(t);
+ // विज्ञापन पट्टी: क्राइम डायरी की अपनी बनावट है, बाकी दृश्य 0.84 गुना होकर पट्टी के ऊपर रहते हैं
+ const fit=B.adstrip&&!B.crime?'translate(57.6 0) scale(0.84)':'';
+ sc.setAttribute('transform',fit);ch.setAttribute('transform',fit);
 }
 window.render=render;render(0);
 </script></body></html>"""
@@ -376,6 +382,8 @@ def render_flat2d(job: dict, brand: dict, out_path: str, audio_path, music_path,
     lines = [l for l in job.get("lines", []) if l.strip()][:6]
     b = brand_from(brand)
     style = str(job.get("template") or "").split("_", 1)[0]
+    import strips
+    b["adstrip"] = 1 if strips._S.get("bls") else 0
     if style in ("sketch", "chalk"):
         b["sketch"] = style
     meta = " · ".join(x for x in (str(job.get("tag") or "").strip(), str(job.get("date") or "").strip()) if x)
@@ -398,8 +406,6 @@ def render_flat2d(job: dict, brand: dict, out_path: str, audio_path, music_path,
     if lines and crime_video.is_crime(job):
         scenes = crime_video.scenes(job, scenes)
         b["endline"] = crime_video.NOTE
-        import strips
-        b["adstrip"] = 1 if strips._S.get("bls") else 0
         b.update(crime=1, bg="#14181F", dot="#262D39", title="#F4EFE3", sub="#C9C2B2", bar="#07090C", endbg="#14181F")
         inner = scenes[:-1]
         for n, sc in enumerate(inner, 1):

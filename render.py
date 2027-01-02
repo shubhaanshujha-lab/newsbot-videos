@@ -703,8 +703,8 @@ def render(job: dict, brand: dict, out_path: str, photo_path: str | None, audio_
                 print(f"रेखा-चित्र: {e} — पुराना स्टिक-फ़िगर रूप बना रहे हैं", flush=True)
     if str(job.get("template") or "").startswith(("flat2d", "sketch", "chalk")):   # फ्लैट 2D एक्सप्लेनर (flat2d_news.py)
         import flat2d_news as F2
-        # क्राइम डायरी: पट्टी सबसे नीचे (y 1860 तक), कैप्शन उसके ऊपर चला जाता है
-        with _strips(job, brand, durs, 1860 if crime_video.is_crime(job) else 1760):
+        # पट्टी सबसे नीचे (y 1860 तक); दृश्य और कैप्शन उसके ऊपर रहते हैं
+        with _strips(job, brand, durs, 1860):
             return F2.render_flat2d(job, brand, out_path, audio_path, music_path, durs, crf)
 
     if str(job.get("template") or "") == "anchor_circle" and AN.available():  # गोल घेरे में एंकर, पूरी स्क्रीन पर चित्र

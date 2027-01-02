@@ -18,6 +18,8 @@ VOICES = {"female": "hi-IN-SwaraNeural", "male": "hi-IN-MadhurNeural"}
 def clean(text: str) -> str:
     t = re.sub(r"\[pause(?: long| short)?\]", " ", str(text or ""))
     t = re.sub(r"[*#_`>]+", " ", t)
+    # तारीख़ का आगे वाला शून्य न बोलें: 01 जनवरी → 1 जनवरी
+    t = re.sub(r"(?<!\d)0([1-9])(?=\s*(?:जनवरी|फ़रवरी|फरवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|सितम्बर|अक्टूबर|अक्तूबर|नवंबर|नवम्बर|दिसंबर|दिसम्बर|तारीख))", r"\1", t)
     return re.sub(r"\s+", " ", t).strip()[:4500]
 
 
